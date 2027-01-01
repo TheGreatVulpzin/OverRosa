@@ -1,0 +1,59 @@
+# The pages of the lists, in the World mode, with the long lists of a mod.
+# map and map_2 have the prices and the circles of the bases. phone and phone_2 have the numbers. shop, shop_2 and shelf_2 are the tabs and the rows.
+# states and states_2 are the statuses. Write the mod, and run:
+#   python -I tools/make_pages_mod.py work/pages_files/overrosa/mods
+#   python -I tools/smoke_script.py tools/smoke/pages.txt --game work/orig_game --files work/pages_files
+click Start
+click Host
+gametype 4
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 200
+keys c 4
+wait 10
+shot map
+keys pagedown 4
+wait 10
+shot map_2
+keys c 4
+wait 10
+keys tab 4
+wait 10
+shot shop
+keys pagedown 4
+wait 10
+shot shop_2
+keys pageup 4
+wait 10
+click Shelf 1
+wait 10
+keys pagedown 4
+wait 10
+shot shelf_2
+keys pageup 4
+wait 10
+click Back
+wait 10
+click Done
+wait 10
+give demo.pages:phone 0
+wait 60
+keys fire 4
+wait 30
+shot phone
+keys pagedown 4
+wait 10
+shot phone_2
+give demo.pages:sick_kit 0
+wait 60
+keys fire 4
+wait 300
+keys j 4
+wait 10
+shot states
+keys pagedown 4
+wait 10
+shot states_2
+leave

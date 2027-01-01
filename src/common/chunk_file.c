@@ -266,6 +266,30 @@ void chunk_text(ChunkCursor *cursor, char *out, size_t max)
     cursor->at += length;
 }
 
+int chunk_records(const uint8_t *trailer, size_t size, const char **text, size_t *length)
+{
+    Chunk chunks[CHUNK_MAX];
+    ChunkCursor cursor;
+    const char *problem;
+    const Chunk *found;
+    const int count = chunk_split(trailer, size, chunks, CHUNK_MAX, &problem);
+    uint32_t version, bytes;
+
+    if (count < 0)
+        return -1;
+    found = chunk_find(chunks, count, CHUNK_TAG('R', 'E', 'C', 'S'));
+    if (found == NULL)
+        return 0;
+    chunk_cursor(&cursor, found);
+    version = chunk_u32(&cursor);
+    bytes = chunk_u32(&cursor);
+    if (version != 1 || bytes > CHUNK_RECORDS_MAX || !room(&cursor, bytes))
+        return -1;
+    *text = (const char *)cursor.at;
+    *length = bytes;
+    return 1;
+}
+
 int chunk_ok(const ChunkCursor *cursor)
 {
     return !cursor->bad;

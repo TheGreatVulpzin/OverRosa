@@ -8,11 +8,16 @@
 
 #include "asset_core.h"
 #include "audio/sound_create.h"
+#include "audio/sound_mods.h"
 #include "client.h"
+#include "entity_states.h"
 #include "effect_mods.h"
 #include "input/keyboard.h"
 #include "item_mods.h"
+#include "vehicle_mods.h"
+#include "prop_mods.h"
 #include "random.h"
+#include "render/camera_shake.h"
 #include "sr_os.h"
 #include "render/draw2d.h"
 #include "render/effect_play.h"
@@ -20,14 +25,20 @@
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
+#include "menu/shop.h"
+#include "render/status_view.h"
 #include "render/text.h"
 #include "render/view.h"
 #include "textures/opengl.h"
+#include "textures/prop_clips.h"
 #include "setup/registry_reload.h"
 #include "setup/scene_text.h"
+#include "setup/world_lock.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
+#include "mission_mods.h"
+#include "teams.h"
 #include "vectors.h"
 
 #define TENTH_MS 100u
@@ -36,7 +47,7 @@
 #define EFFECT_SPEED 0.03333333507180214f
 #define EFFECT_MIN_SPEED 0.008333333767950535f
 #define EFFECT_PARTICLES 6 /* the same number as in effect_play.c */
-#define SHAKE_UNITS 0.15f
+#define SERVER_SHAKE_FREQUENCY 20.0f
 #define SCREEN_WIDTH 1024.0f
 #define SCREEN_HEIGHT 640.0f
 #define MARKER_TEXT_SIZE 16.0f
@@ -72,6 +83,13 @@ typedef struct AppearanceEntry {
     WireAppearance appearance;
     Point point;
 } AppearanceEntry;
+
+/* What the server told about the states of a thing. */
+typedef struct StateEntry {
+    int used;
+    ToldStates states;
+    Point point;
+} StateEntry;
 
 typedef struct TagEntry {
     Timed time;
@@ -124,6 +142,8 @@ static SceneStats stats;
 static AppearanceEntry appearances[LOOK_TABLE];
 static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
+/* The states now, and the ones of a packet that came before the events of its point. */
+static StateEntry states_now[STATES_KINDS][WIRE_LOOK_INDEX_MAX], states_next[STATES_KINDS][WIRE_LOOK_INDEX_MAX];
 static TagEntry tags[WIRE_TAG_SLOTS];
 static TagShown tag_shown[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
@@ -193,6 +213,7 @@ static void expire(void)
     stats.markers_active = 0;
     for (i = 0; i < WIRE_MARKER_SLOTS; i++)
         stats.markers_active += markers[i].time.used;
+    stats.statuses_active = status_view_count();
     for (i = 0; i < WIRE_TAG_SLOTS; i++)
         drop_if_over(&tags[i].time);
     stats.tags_active = 0;
@@ -211,12 +232,19 @@ void scene_clear_all(void)
 {
     memset(appearances, 0, sizeof appearances);
     stats.appearances_active = 0;
+    memset(states_now, 0, sizeof states_now);
+    memset(states_next, 0, sizeof states_next);
     memset(markers, 0, sizeof markers);
+    status_view_clear();
+    shop_menu_clear();
+    teams_told_clear();
+    missions_told_clear();
     memset(tags, 0, sizeof tags);
     memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
     memset(particles, 0, sizeof particles);
     memset(&shake_time, 0, sizeof shake_time);
+    camera_shake_clear();
     memset(&fade_time, 0, sizeof fade_time);
     memset(&hold_time, 0, sizeof hold_time);
     memset(&tint_time, 0, sizeof tint_time);
@@ -257,7 +285,7 @@ static void place_again(Point *point)
 
 void scene_round_started(void)
 {
-    int i;
+    int kind, i;
 
     effects_clear();
     events_read = (events_read | 0xffffu) + 1u;
@@ -266,6 +294,11 @@ void scene_round_started(void)
         place_again(&appearances[i].point);
     for (i = 0; i < WIRE_TAG_SLOTS; i++)
         place_again(&tags[i].point);
+    for (kind = 0; kind < STATES_KINDS; kind++)
+        for (i = 0; i < WIRE_LOOK_INDEX_MAX; i++) {
+            place_again(&states_now[kind][i].point);
+            place_again(&states_next[kind][i].point);
+        }
 }
 
 static Point point_of(const SceneStamp *stamp)
@@ -299,6 +332,42 @@ static Life life_of(int entity, int index, Point *point)
     return (int32_t)(point->at - now) > 0 ? LIFE_LATER : LIFE_NOW;
 }
 
+static int told_states(StatesOf kind, int index, ToldStates *out)
+{
+    const int entity = kind == STATES_ITEM ? WIRE_LOOK_ITEM : WIRE_LOOK_OBJECT;
+    StateEntry *at, *next;
+
+    if ((unsigned)index >= WIRE_LOOK_INDEX_MAX)
+        return 0;
+    at = &states_now[kind][index];
+    next = &states_next[kind][index];
+    if (next->used) {
+        const Life life = life_of(entity, index, &next->point);
+
+        if (life == LIFE_NOW)
+            *at = *next;
+        if (life != LIFE_LATER)
+            next->used = 0;
+    }
+    if (at->used && life_of(entity, index, &at->point) == LIFE_OVER)
+        at->used = 0;
+    *out = at->states;
+    return at->used;
+}
+
+void scene_entity_state(const WireEntityState *state, const SceneStamp *stamp)
+{
+    StateEntry *next = &states_next[state->entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][state->index];
+
+    stats.entity_states++;
+    entity_states_set_told(told_states);
+    next->used = 1;
+    next->states.own = state->own;
+    next->states.game = ((state->game & WIRE_ENTITY_STATE_BRAKE) != 0 ? STATE_BIT(ENTITY_BRAKE) : 0) |
+                        ((state->game & WIRE_ENTITY_STATE_BROKEN) != 0 ? STATE_BIT(ENTITY_BROKEN) : 0);
+    next->point = point_of(stamp);
+}
+
 /* The points of an item type or of a vehicle type, or NULL. */
 static const EntityLook *entity_look_of(int entity, int index)
 {
@@ -306,6 +375,12 @@ static const EntityLook *entity_look_of(int entity, int index)
         const ItemCatalogEntry *entry = item_mods_entry(sr_data_item[index].type);
 
         return entry != NULL ? &entry->record.look : NULL;
+    }
+    if (entity == WIRE_LOOK_OBJECT) {
+        const VehicleCatalogEntry *vehicle = vehicle_mods_entry(sr_data_object[index].type);
+        const PropCatalogEntry *prop = prop_catalog_entry(prop_mods_catalog(), sr_data_object[index].type);
+
+        return vehicle != NULL ? &vehicle->record.look : prop != NULL ? &prop->record.look : NULL;
     }
     return NULL;
 }
@@ -385,7 +460,11 @@ void scene_effect(const WireEffect *effect, const SceneStamp *stamp)
     source.count = effect->count;
     source.scale = effect->scale;
     source.strength = 1.0f;
+    /* An action of the own game has no packet, so no stamp. */
+    if (stamp != NULL && stamp->has_point)
+        sound_mods_seed((unsigned)stamp->point.round << 16 | stamp->point.event);
     effect_play(number, &source);
+    sound_mods_seed(0);
     stats.effect_sprites += effects_particles() - before;
 }
 
@@ -404,6 +483,8 @@ void scene_entity_changed(int entity, int index, int active)
     if (active)
         return;
     /* A server that gives no point: the state goes with the entity that the client sees go. */
+    if (entity != WIRE_LOOK_HUMAN && !states_now[entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][index].point.known)
+        states_now[entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][index].used = 0;
     for (i = 0; i < LOOK_TABLE; i++)
         if (!appearances[i].point.known && same_entity(&appearances[i], entity, index))
             appearances[i].used = 0;
@@ -583,8 +664,16 @@ static int look_at(vec3 rot[3], const float pos[3], const float target[3])
     return 1;
 }
 
+void scene_shake(float strength, double seconds, float frequency)
+{
+    camera_shake_start(prop_clips_clock(), strength, seconds, frequency);
+}
+
 void scene_camera_begin(void)
 {
+    const double now = prop_clips_clock();
+    CameraShake sum = {0};
+    int shakes;
     vec3 rot[3];
 
     camera_changed = 0;
@@ -592,7 +681,15 @@ void scene_camera_begin(void)
     /* The menu key ends a hold: a server can never keep the player in a view. */
     if (hold_time.used && cl_data_keyboard[KEY_ESCAPE])
         hold_time.used = 0;
-    if (!hold_time.used && !shake_time.used)
+    world_lock_enter(WORLD_LOCK_FX);
+    shakes = camera_shake_now(&sum, now);
+    world_lock_leave(WORLD_LOCK_FX);
+    /* The server has a shake of its own (scene_camera), and it adds up with the ones of the effects. */
+    if (shake_time.used) {
+        camera_shake_add(&sum, now, shake.strength * left(&shake_time), SERVER_SHAKE_FREQUENCY);
+        shakes = 1;
+    }
+    if (!hold_time.used && !shakes)
         return;
     saved_pos = cl_data_audio_camera.pos;
     memcpy(saved_rot, cl_data_audio_camera.rot, sizeof saved_rot);
@@ -601,13 +698,8 @@ void scene_camera_begin(void)
         cl_data_audio_camera.pos = (vec3){hold.pos[0], hold.pos[1], hold.pos[2]};
         memcpy(cl_data_audio_camera.rot, rot, sizeof rot);
     }
-    if (shake_time.used) {
-        float amount = shake.strength * SHAKE_UNITS * left(&shake_time);
-        vec3 offset;
-
-        getrandomvector3d((float *)&offset, amount, 0.0f);
-        addvectors(&cl_data_audio_camera.pos, &cl_data_audio_camera.pos, &offset);
-    }
+    if (shakes)
+        camera_shake_apply(&sum, &cl_data_audio_camera.pos, cl_data_audio_camera.rot);
 }
 
 void scene_camera_end(void)
@@ -666,8 +758,8 @@ int scene_sky_tilt(float *tilt)
     drop_if_over(&hour_time);
     if (!hour_time.used || !asset_core_session_active())
         return 0;
-    /* The sun is straight up at noon and under the ground at midnight. */
-    *tilt = fabsf(hour_value - HOURS_NOON) * HOUR_RADIANS;
+    /* The sun is straight up at noon and under the ground at midnight. It goes down on the other side of the sky. */
+    *tilt = (hour_value - HOURS_NOON) * HOUR_RADIANS;
     return 1;
 }
 
@@ -706,6 +798,32 @@ void scene_marker(const WireMarker *marker)
     entry->marker = *marker;
     font_letters(marker->text, entry->marker.text, sizeof entry->marker.text);
     start(&entry->time, marker->tenths);
+}
+
+/* ---- the shop, the team and the status ---- */
+
+void scene_shop(const WireShop *shop)
+{
+    stats.shops++;
+    shop_menu_set(shop);
+}
+
+void scene_team(const WireTeam *team)
+{
+    stats.teams++;
+    teams_told(team);
+}
+
+void scene_mission(const WireMission *mission)
+{
+    stats.missions++;
+    missions_told(mission);
+}
+
+void scene_status(const WireStatus *status)
+{
+    stats.statuses++;
+    status_view_set(status);
 }
 
 /* The place of a point of the world on the 2D layer. Return 1 when the point is in front of the camera. "x" and "y" can
@@ -781,6 +899,8 @@ void scene_draw(void)
     int i;
 
     expire();
+    status_view_draw_colors();
+    status_view_draw();
     scene_text_draw();
     if (tint_time.used)
         drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint_rgba[0] * COLOR_SCALE, tint_rgba[1] * COLOR_SCALE,

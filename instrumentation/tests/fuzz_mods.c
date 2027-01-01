@@ -31,7 +31,7 @@ static int read_text(void *context, const char *file, char *buffer, size_t size)
 }
 
 /* Read a records file with every reader. Return the number of records, and add the texts for the log to "issues". "for_client" gets the number of
- * the records that a client may have: a type such as the action stays on the server. */
+ * the records of the types that a client always gets: an action goes to a client only with a title. */
 static int read_records(const char *text, size_t length, int *issues, int *for_client)
 {
     int t, i, records = 0;
@@ -44,17 +44,19 @@ static int read_records(const char *text, size_t length, int *issues, int *for_c
         table.type = mod_type_at(t);
         table.record_at = MOD_NAME_SIZE;
         table.entry_size = (MOD_NAME_SIZE + table.type->record_size + 7) & ~(size_t)7;
-        table.entries = malloc((size_t)mod_type_places(table.type) * table.entry_size);
+        table.grows = table.type->game_count == 0;
+        if (!table.grows)
+            table.entries = malloc((size_t)mod_type_places(table.type) * table.entry_size);
         table.issues = malloc(MOD_TABLE_ISSUES * sizeof table.issues[0]);
-        if (table.entries != NULL && table.issues != NULL) {
+        if ((table.grows || table.entries != NULL) && table.issues != NULL) {
             mod_table_read(&table, text, length);
             if (table.count < 0 || table.count > table.type->max_records)
                 abort();
-            for (i = 0; i < mod_type_places(table.type); i++)
+            for (i = 0; i < (table.grows ? table.count : mod_type_places(table.type)); i++)
                 records += *((const char *)table.entries + (size_t)i * table.entry_size) != 0;
             *issues += table.issue_count;
         }
-        if (!mod_type_at(t)->server_only)
+        if (mod_type_at(t)->client_key == NULL)
             *for_client += records - before;
         free(table.entries);
         free(table.issues);
@@ -157,7 +159,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
             if (read_records(build->server.bytes, build->server.length, &issues, &for_client) != build->count || issues != 0)
                 abort();
-            if (read_records(build->client.bytes, build->client.length, &issues, &read) != for_client || issues != 0)
+            read_records(build->client.bytes, build->client.length, &issues, &read);
+            if (read != for_client || issues != 0)
                 abort();
         }
         mod_build_free(build);

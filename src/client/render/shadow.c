@@ -4,9 +4,14 @@
  * three corners 512 units along the light. The pushed shape closes with a side quad on each
  * edge that borders a triangle facing the light (or has no neighbor), a cap at the front and a cap at
  * the back. The triangles go into one list that the stencil pass draws.
+ *
+ * A lamp has a place and no direction. Its shadow ends a number of times as far from it as the
+ * triangle.
  */
 #include "render/shadow.h"
 #include "render/view.h"
+
+#include <math.h>
 
 #include "client.h"
 #include "setup/ab_switch.h"
@@ -45,28 +50,76 @@ static void add_side(const vec3 *a, const vec3 *b, const vec3 *ra, const vec3 *r
     add_point(b);
 }
 
-/* Tell if the edge needs a side quad: the neighbor is missing, or it faces away from the
- * light (its normal points along the light). */
-static int edge_is_open(const Model *model, int neighbor, const vec3 *light)
+/* Tell if a normal at a corner points to the light. "push" is 0 for a light with a direction. */
+static int faces_light(const vec3 *normal, const vec3 *corner, const vec3 *light, float push)
 {
-    if (neighbor == -1)
-        return 1;
-    return !(dotproduct(&model->tri_normals[neighbor], light) <= 0.0f);
+    vec3 to = *light;
+
+    if (push > 0.0f)
+        subtractvectors(&to, light, corner);
+    return !(dotproduct(normal, &to) <= 0.0f);
 }
 
-/* Build the shadow volume of a model for the light, and draw it. The light direction is turned
- * into the object's own axes with the three rows of the rotation. */
+/* Tell if the edge needs a side quad: the neighbor is missing, or it faces the light. The corner is one of the edge. */
+static int edge_is_open(const Model *model, int neighbor, const vec3 *corner, const vec3 *light, float push)
+{
+    return neighbor == -1 || faces_light(&model->tri_normals[neighbor], corner, light, push);
+}
+
+static void build_volume(int model, vec3 light, float push);
+static void draw_volume(const void *placement, const vec3 rotation[3]);
+
+/* The light direction is turned into the object's own axes with the three rows of the rotation. */
 void __cdecl rendermodelshadow(int model, const void *placement, const vec3 rotation[3])
 {
-    const Model *record = &g_models[model];
-    float push = (float)SHADOW_DEPTH_SIGN;
     vec3 light;
-    int triangle;
 
     starttimer(g_timerlist.rendermodelshadow);
     light.x = dotproduct((const vec3 *)g_light_position, &rotation[0]);
     light.y = dotproduct((const vec3 *)g_light_position, &rotation[1]);
     light.z = dotproduct((const vec3 *)g_light_position, &rotation[2]);
+#ifdef SR_OVERROSA_TABLES
+    {
+        /* The axes of a piece of an effect hold its size. The shadow has the same length for each size. */
+        const float size = dotproduct(&rotation[1], &rotation[1]);
+
+        if (size > 0.0f && fabsf(size - 1.0f) > 0.01f)
+            scalevector(&light, &light, 1.0f / size);
+    }
+#endif
+    build_volume(model, light, 0.0f);
+    draw_volume(placement, rotation);
+    stoptimer(g_timerlist.rendermodelshadow);
+}
+
+int model_lamp_volume(int model, const vec3 *placement, const vec3 rotation[3], const vec3 *lamp, float push)
+{
+    const float size = dotproduct(&rotation[1], &rotation[1]);
+    vec3 to, light;
+
+    if (!(size > 0.0f))
+        return 0;
+    subtractvectors(&to, lamp, placement);
+    light.x = dotproduct(&to, &rotation[0]) / size;
+    light.y = dotproduct(&to, &rotation[1]) / size;
+    light.z = dotproduct(&to, &rotation[2]) / size;
+    build_volume(model, light, push);
+    return g_count;
+}
+
+void rendermodellampshadow(int model, const vec3 *placement, const vec3 rotation[3], const vec3 *lamp, float push)
+{
+    if (model_lamp_volume(model, placement, rotation, lamp, push) > 0)
+        draw_volume(placement, rotation);
+}
+
+/* Put the shadow volume of a model in the list. The light and the volume are in the axes of the model. */
+static void build_volume(int model, vec3 light, float push)
+{
+    const Model *record = &g_models[model];
+    const float away = (float)SHADOW_DEPTH_SIGN;
+    int triangle;
+
     if (!ab_skip(AB_MSBUILD))
         g_count = 0;
     for (triangle = 0; triangle < record->num_tris && !ab_skip(AB_MSBUILD); ++triangle) {
@@ -77,19 +130,26 @@ void __cdecl rendermodelshadow(int model, const void *placement, const vec3 rota
         const vec3 *corner[3];
         int k;
 
-        if (!(dotproduct(&light, &record->tri_normals[triangle]) <= 0.0f))
+        if (faces_light(&record->tri_normals[triangle], (const vec3 *)(verts + indexes->verts[0] * stride), &light, push))
             continue;
         for (k = 0; k < 3; ++k) {
             corner[k] = (const vec3 *)(verts + indexes->verts[k] * stride);
-            scaleaddvectors(&g_corners[k], corner[k], &light, push);
-            g_corners[3 + k] = *corner[k];
-            scaleaddvectors(&g_corners[3 + k], &g_corners[3 + k], &light, 0.0f);
+            if (push > 0.0f) {
+                vec3 way;
+
+                subtractvectors(&way, corner[k], &light);
+                scaleaddvectors(&g_corners[k], &light, &way, push);
+                scaleaddvectors(&g_corners[3 + k], &light, &way, LAMP_SHADOW_START);
+            } else {
+                scaleaddvectors(&g_corners[k], corner[k], &light, away);
+                g_corners[3 + k] = *corner[k];
+            }
         }
-        if (edge_is_open(record, neighbors->verts[0], &light))
+        if (edge_is_open(record, neighbors->verts[0], corner[0], &light, push))
             add_side(&g_corners[3], &g_corners[4], &g_corners[0], &g_corners[1]);
-        if (edge_is_open(record, neighbors->verts[1], &light))
+        if (edge_is_open(record, neighbors->verts[1], corner[1], &light, push))
             add_side(&g_corners[4], &g_corners[5], &g_corners[1], &g_corners[2]);
-        if (edge_is_open(record, neighbors->verts[2], &light))
+        if (edge_is_open(record, neighbors->verts[2], corner[2], &light, push))
             add_side(&g_corners[5], &g_corners[3], &g_corners[2], &g_corners[0]);
         add_point(&g_corners[3]);
         add_point(&g_corners[4]);
@@ -98,11 +158,15 @@ void __cdecl rendermodelshadow(int model, const void *placement, const vec3 rota
         add_point(&g_corners[2]);
         add_point(&g_corners[1]);
     }
+}
+
+/* Draw the volume of the list. */
+static void draw_volume(const void *placement, const vec3 rotation[3])
+{
     glPushMatrix();
     setupobjectrender(placement, rotation);
     glVertexPointer(3, GL_FLOAT, sizeof(vec3), g_list);
     if (!ab_skip(AB_MSDRAW))
         glDrawArrays(GL_TRIANGLES, 0, g_count);
     glPopMatrix();
-    stoptimer(g_timerlist.rendermodelshadow);
 }

@@ -27,8 +27,8 @@ Items that do something when a player uses them. The mod has no script. An actio
 | Key | What it does here |
 | --- | --- |
 | `use_action=start_heal` | The use key starts this action |
-| `ammo=3`, `consume=yes` | The item has three uses, and the action takes one |
-| `keep_when_empty=yes` | The item stays with no use left |
+| `ammo=3`, `consume=true` | The item has three uses, and the action takes one |
+| `keep_when_empty=true` | The item stays with no use left |
 | `action=wait`, `time`, `progress_text` | A wait with a bar on the screen |
 | `cancel_events=hurt, move, unequip` | What stops the wait. The use is not lost |
 | `next`, `fail_action` | The action that runs after this one, and the one that runs when it fails |

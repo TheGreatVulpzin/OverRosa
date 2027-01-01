@@ -33,7 +33,7 @@ void human_calculatelegangles(int human)
     float angle;
     int k;
 
-    if (hu->health < 1) {
+    if (human_is_limp(hu)) {
         for (k = 9; k < NUM_BONES; k++) {
             const Bone *p = &hu->bones[g_body[k].parent];
             Bone *b = &hu->bones[k];

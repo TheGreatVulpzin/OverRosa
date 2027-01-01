@@ -111,7 +111,7 @@ typedef struct HostConfig {
      * value changes the records, so it counts from the next start of the server, as a change of a mod does. */
     const ModOptionValue *mod_options;
     int mod_option_count;
-    /* 1: take a mod with unsafe_limits=yes in its mod.ini. Its numbers can go past the limits that keep the physics stable, and it can break the
+    /* 1: take a mod with unsafe_limits=true in its mod.ini. Its numbers can go past the limits that keep the physics stable, and it can break the
      * game for everybody. 0 leaves such a mod out with an issue. A new value counts from the next start of the server. */
     int allow_unsafe_limits;
 } HostConfig;
@@ -331,7 +331,7 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
                            uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the appearance, the
- * world, the marker, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * world, the marker, the status, the shop, the team, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
  * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
  * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
  * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most CONTENT_STATES_PER_CLIENT states.
@@ -376,6 +376,58 @@ typedef struct HostMarker {
 
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A status of the player of the client (WireStatus): the record of a mod with type=status. "status" is its number in the records file, and 0 takes
+ * the slot away. "seconds" is the time that is left, at most 365 days, and 0 is no end. */
+typedef struct HostStatus {
+    int slot; /* 0 to 255 */
+    int status;
+    int seconds;
+} HostStatus;
+
+size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* What differs now from the record of a shop (WireShop): the price, the stock, and the rows that the player cannot use or cannot see. The client
+ * reads all the rest in the records file. "rows" are the rows of one part, and no row takes the changes of the part away. Send it when the player
+ * comes to the shop, and again when a row changes. */
+typedef struct HostShop {
+    int shop; /* the number of the shop (host_content_shop) */
+    int part; /* 0 to 255: the rows from part * WIRE_SHOP_PART_ROWS */
+    int count;
+    const WireShopRow *rows;
+} HostShop;
+
+size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* What a client cannot know about a team (WireTeam): the middle of a base that is no building, and the price of a share of a new company. "part" is a
+ * WireTeamPart. With has_value 0 the client forgets the part. */
+typedef struct HostTeam {
+    int team; /* 0 to 255: the number of the game, and not of the record */
+    int part;
+    int has_value;
+    float base[2]; /* x and z, for WIRE_TEAM_BASE */
+    int price;     /* for WIRE_TEAM_PRICE */
+} HostTeam;
+
+size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* The states of an item or an object that a client cannot see (WireEntityState). Each packet has all the states of the thing. Give the point of the game
+ * (host_set_game_point) before it, so a client does not take it for the next thing with the same index. */
+typedef struct HostEntityState {
+    int entity;    /* WIRE_LOOK_ITEM or WIRE_LOOK_OBJECT */
+    int index;
+    uint32_t own;  /* one bit for each key state.<name> of the record, in its order */
+    unsigned game; /* a mix of WireEntityStateFlag */
+} HostEntityState;
+
+size_t host_set_entity_state(Host *host, const HostAddress *to, const HostEntityState *state, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A mission of a player in one of WIRE_MISSION_SLOTS slots (WireMission). The fields are the ones of the packet. "mission" WIRE_NO_MISSION with no other
+ * field takes the mission away. */
+typedef struct WireMission HostMission;
+
+size_t host_set_mission(Host *host, const HostAddress *to, const HostMission *mission, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),
  * "alpha" is 1 to 255 (0 is 255), "flags" is a mix of WireStyleFlag and "box_alpha" must be set with WIRE_STYLE_BOX. */

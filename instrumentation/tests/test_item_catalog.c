@@ -117,7 +117,7 @@ static void test_client_equals_server(void)
             same = 0;
     }
     check("a client reads the same shared record as the server", same);
-    check("a client has no price, the server has it", client.entries[0].record.sale.price == 0 && server.entries[0].record.sale.price == 500);
+    check("both sides have the price", client.entries[0].record.sale.price == 500 && server.entries[0].record.sale.price == 500);
 }
 
 static void test_full(void)
@@ -138,7 +138,7 @@ static void test_full(void)
     check("a catalog that is exactly full is kept", build_items(&server, src, 1, 0) == CONTENT_NEW_ITEM_TYPES &&
                                                         records_last->issues.count == 0);
     check("the last number is below the wire limit", item_catalog_find(&server, "g", "t0") == CONTENT_ITEM_TYPES_BASE &&
-                                                         CONTENT_ITEM_TYPES_BASE + CONTENT_NEW_ITEM_TYPES == CONTENT_ITEM_TYPES_WIRE);
+                                                         CONTENT_ITEM_TYPES_BASE + CONTENT_NEW_ITEM_TYPES == CONTENT_ITEM_TYPE_STORAGE);
     used += (size_t)snprintf(generated + used, size - used, "[extra]\ntype=item\nmass=1\nsize=1,1,1\n");
     check("one more has no number", build_items(&server, src, 1, 0) == CONTENT_NEW_ITEM_TYPES && records_last->issues.count == 1 &&
                                         strstr(records_last->issues.items[0], "[extra] too many records with type=item") != NULL);

@@ -210,7 +210,9 @@ static void test_sounds(void)
     make_wav(&w, 1, 8000, 8, 100);
     check("wav: good 8 bit", media_check_wav(w.bytes, w.size) == NULL);
     make_wav(&w, 2, 22050, 16, 200);
-    check("wav: stereo", media_check_wav(w.bytes, w.size) != NULL);
+    check("wav: stereo", media_check_wav(w.bytes, w.size) == NULL && media_check_sound(w.bytes, w.size) == NULL);
+    make_wav(&w, 3, 22050, 16, 240);
+    check("wav: three channels", media_check_wav(w.bytes, w.size) != NULL);
     make_wav(&w, 1, 3999, 16, 200);
     check("wav: rate too low", media_check_wav(w.bytes, w.size) != NULL);
     make_wav(&w, 1, 96001, 16, 200);
@@ -228,7 +230,76 @@ static void test_sounds(void)
     memcpy(w.bytes + 36, "junk", 4);
     check("wav: no data chunk", media_check_wav(w.bytes, w.size) != NULL);
     check("wav: too short for a header", media_check_wav(w.bytes, 8) != NULL);
-    check("wav: rule for 30 seconds", media_wav_rules_ok(8000, 1, 1, 8000 * 30) && !media_wav_rules_ok(8000, 1, 1, 8000 * 30 + 1));
+    check("wav: rule for one hour", media_wav_rules_ok(8000, 1, 1, 8000 * 3600) && !media_wav_rules_ok(8000, 1, 1, 8000 * 3600 + 1) && media_wav_rules_ok(8000, 1, 2, 8000 * 3600 + 1));
+}
+
+/* Add one page with one packet. */
+static void ogg_page_add(Buffer *buffer, int flags, uint32_t granule, uint32_t number, const void *packet, size_t size)
+{
+    uint8_t *at = buffer->bytes + buffer->size;
+
+    memcpy(at, "OggS", 4);
+    at[5] = (uint8_t)flags;
+    put_le(at + 6, granule);
+    put_le(at + 14, 77);
+    put_le(at + 18, number);
+    at[26] = 1;
+    at[27] = (uint8_t)size;
+    memcpy(at + 28, packet, size);
+    buffer->size += 28 + size;
+}
+
+static void make_ogg(Buffer *buffer, int channels, uint32_t rate, uint32_t frames)
+{
+    uint8_t head[30] = {1, 'v', 'o', 'r', 'b', 'i', 's'};
+
+    memset(buffer, 0, sizeof *buffer);
+    head[11] = (uint8_t)channels;
+    put_le(head + 12, rate);
+    head[28] = 0xb8;
+    head[29] = 1;
+    ogg_page_add(buffer, 2, 0, 0, head, sizeof head);
+    ogg_page_add(buffer, 0, 0, 1, "tags", 4);
+    ogg_page_add(buffer, 4, frames, 2, "sound", 5);
+}
+
+static void test_ogg(void)
+{
+    static Buffer o;
+    enum { FIRST = 58, SECOND = 90 }; /* where the second and the third page start */
+    MediaOgg found;
+    size_t i, bad = 0;
+
+    make_ogg(&o, 2, 48000, 96000);
+    check("ogg: good", media_check_ogg(o.bytes, o.size, &found) == NULL && found.channels == 2 && found.rate == 48000 && found.frames == 96000);
+    check("ogg: the check of a sound knows it", media_check_sound(o.bytes, o.size) == NULL && media_check_wav(o.bytes, o.size) != NULL);
+    for (i = 0; i < o.size; i++)
+        bad += media_check_ogg(o.bytes, i, NULL) == NULL && i != SECOND;
+    check("ogg: a file that is cut", bad == 0);
+    o.bytes[o.size] = 'x';
+    check("ogg: data after the last page", media_check_ogg(o.bytes, o.size + 1, NULL) != NULL);
+    make_ogg(&o, 3, 48000, 96000);
+    check("ogg: three channels", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 3999, 96000);
+    check("ogg: rate too low", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 8000, 8000 * 3600);
+    check("ogg: one hour", media_check_ogg(o.bytes, o.size, NULL) == NULL);
+    make_ogg(&o, 1, 8000, 8000 * 3600 + 1);
+    check("ogg: more than one hour", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 8000, 0);
+    check("ogg: no samples", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 8000, 8000);
+    o.bytes[28] = 'O';
+    check("ogg: another codec", strstr(media_check_ogg(o.bytes, o.size, NULL), "expected Vorbis") != NULL);
+    make_ogg(&o, 1, 8000, 8000);
+    o.bytes[SECOND + 18] = 3;
+    check("ogg: a page is missing", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 8000, 8000);
+    o.bytes[FIRST + 14] = 1;
+    check("ogg: two streams", media_check_ogg(o.bytes, o.size, NULL) != NULL);
+    make_ogg(&o, 1, 8000, 8000);
+    put_le(o.bytes + FIRST + 6, 9000);
+    check("ogg: a page that goes back", media_check_ogg(o.bytes, o.size, NULL) != NULL);
 }
 
 /* ---- pictures ---- */
@@ -1278,6 +1349,7 @@ int main(void)
     test_hits();
     test_spring();
     test_sounds();
+    test_ogg();
     test_pictures();
     test_dds();
     test_dds_decode();

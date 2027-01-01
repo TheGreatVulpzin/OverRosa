@@ -1,6 +1,7 @@
-/* Test of the chunks of a building file of version 11 (src/common/building_chunks.c) and of the building check that reads
+/* Test of the chunks of a building file of version 1010 (src/common/building_chunks.c) and of the building check that reads
  * them (src/common/map_check.c). It needs no game file and no window. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "building_chunks.h"
@@ -278,19 +279,63 @@ static void test_map_check(void)
     u8(&o, 0xee);
     check("a version 10 file with bytes after the areas passes, as before", map_check_building(o.bytes, o.size) == NULL);
 
-    body = make_building(&o, 11);
-    check("a building of version 11 with no chunk passes", map_check_building(o.bytes, o.size) == NULL);
+    body = make_building(&o, 1010);
+    check("a building of version 1010 with no chunk passes", map_check_building(o.bytes, o.size) == NULL);
     role(&o, 14, 8, "restaurant", "Burger Joint");
-    check("a building of version 11 with a good role passes", map_check_building(o.bytes, o.size) == NULL);
-    make_building(&o, 11);
+    check("a building of version 1010 with a good role passes", map_check_building(o.bytes, o.size) == NULL);
+    make_building(&o, 1010);
     role(&o, 99, 8, "restaurant", "Burger Joint");
-    check("a building of version 11 with a bad role is a problem", map_check_building(o.bytes, o.size) != NULL);
-    make_building(&o, 11);
+    check("a building of version 1010 with a bad role is a problem", map_check_building(o.bytes, o.size) != NULL);
+    make_building(&o, 1010);
     u8(&o, 1);
-    check("a building of version 11 with a cut chunk is a problem", map_check_building(o.bytes, o.size) != NULL);
-    make_building(&o, 12);
-    check("a version 12 is refused", map_check_building(o.bytes, o.size) != NULL);
+    check("a building of version 1010 with a cut chunk is a problem", map_check_building(o.bytes, o.size) != NULL);
+    make_building(&o, 11);
+    check("a version 11 is refused", map_check_building(o.bytes, o.size) != NULL);
     (void)body;
+}
+
+/* The text with the records of the file. */
+static size_t records(Out *o, unsigned version, const char *words)
+{
+    const size_t at = begin(o, "RECS");
+    size_t i;
+
+    o->bytes[at + 4] = (uint8_t)version;
+    u32(o, (uint32_t)strlen(words));
+    for (i = 0; words[i] != 0; i++)
+        u8(o, (unsigned char)words[i]);
+    end(o, at);
+    return at;
+}
+
+static void test_records(void)
+{
+    static const char lamp[] = "[lamp]\ntype=light\nposition=1, 2, 3\n";
+    Out o;
+    size_t at, length = 0;
+    char *words;
+
+    make_building(&o, 1010);
+    at = records(&o, 1, lamp);
+    check("a building with records passes", map_check_building(o.bytes, o.size) == NULL);
+    words = map_file_records("data/building/bar1.sbb", o.bytes, o.size, &length);
+    check("the text of the file", words != NULL && length == sizeof lamp - 1 && memcmp(words, lamp, length) == 0);
+    free(words);
+    o.bytes[at + 8]++;
+    check("a length that is not the one of the chunk", map_check_building(o.bytes, o.size) != NULL);
+    words = map_file_records("data/building/bar1.sbb", o.bytes, o.size, &length);
+    check("a bad chunk gives an empty text", words != NULL && length == 0);
+    free(words);
+
+    make_building(&o, 1010);
+    records(&o, 2, lamp);
+    check("records of another version are a problem", map_check_building(o.bytes, o.size) != NULL);
+    make_building(&o, 10);
+    records(&o, 1, lamp);
+    words = map_file_records("data/building/bar1.sbb", o.bytes, o.size, &length);
+    check("a file of the original game has no records", words != NULL && length == 0);
+    free(words);
+    check("the files of a map", map_file_is("data/city.sbc") && map_file_is("data/block/a.sbl") && map_file_is("data/building/a.sbb") && !map_file_is("texture/a.png"));
 }
 
 int main(void)
@@ -298,6 +343,7 @@ int main(void)
     test_role();
     test_anchors_and_meta();
     test_map_check();
+    test_records();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

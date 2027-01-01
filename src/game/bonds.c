@@ -8,6 +8,7 @@
  */
 #include "bonds.h"
 #include "bond_storage.h"
+#include "humans.h"
 
 #include <stdint.h>
 
@@ -209,6 +210,7 @@ static void setup_bodyrotbody(const Bond *b, BondOpt *o)
   vec3 e, r[3];
   float k, e0, e1, lo, hi, inv, sa, sb;
   int row, col;
+  const int limp = human_is_limp(h);
 
   sr_timer_start(bondsetuphuman);
   o->b = (short)ka;
@@ -219,7 +221,7 @@ static void setup_bodyrotbody(const Bond *b, BondOpt *o)
     for (col = 0; col < 3; col++)
       m[row * 3 + col] = (float)(bb->rot[col].z * ba->rot[row].z +
                                  (bb->rot[col].x * ba->rot[row].x + bb->rot[col].y * ba->rot[row].y));
-  if (h->health < 1) {
+  if (limp) {
     bb->target_rot[0].x = 1.0f;
     bb->target_rot[1].y = 1.0f;
     bb->target_rot[2].z = 1.0f;
@@ -234,11 +236,11 @@ static void setup_bodyrotbody(const Bond *b, BondOpt *o)
   k = b->damping;
   o->damping = k;
   /* For bones 3 to 8 of a living human, use the direction of the last tick. */
-  if (kb < 3 || 8 < kb || h->health < 1) {
+  if (kb < 3 || 8 < kb || limp) {
     geteulerangles2(&e, (const vec3 *)m);
     e0 = e.x;
     e1 = e.y;
-    if (h->health < 1) {
+    if (limp) {
       lo = 0.0f;
       hi = 0.0f;
       if (kb == 9) {

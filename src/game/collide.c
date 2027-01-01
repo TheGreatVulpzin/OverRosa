@@ -9,6 +9,7 @@
 
 #include "area.h"
 #include "intersect.h"
+#include "logic.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -774,18 +775,26 @@ static int inside_box(const vec3 *p, const vec3 *lo, const vec3 *hi, float margi
 }
 
 /* The team records and the building records repeat the fields of record 0. */
-#define TEAM_VEC(field, team) ((const vec3 *)((const char *)&g_game.field + (team) * 0x117c))
+#define TEAM_VEC(field, team) ((const vec3 *)TEAM_FIELD(field, team))
 #define BUILDING_VEC(field, b) ((const vec3 *)((const char *)&g_city.field + (b) * 0x9dc))
 
 /* pos is in the base of team `team`. */
 int pointinsidebase(float *pos, int team, float margin)
 {
+#ifdef SR_OVERROSA_TABLES
+    if ((unsigned)team >= TEAM_RECORDS)
+        return 0;
+#endif
     return inside_box((const vec3 *)pos, TEAM_VEC(team0_base_min, team), TEAM_VEC(team0_base_max, team), margin);
 }
 
 /* pos is in the safe zone of the base of team `team`. */
 int pointinsidebasesafe(float *pos, int team, float margin)
 {
+#ifdef SR_OVERROSA_TABLES
+    if ((unsigned)team >= TEAM_RECORDS)
+        return 0;
+#endif
     return inside_box((const vec3 *)pos, TEAM_VEC(team0_safe_min, team), TEAM_VEC(team0_safe_max, team), margin);
 }
 

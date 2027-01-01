@@ -1,0 +1,82 @@
+# The states, the lights, the parts and the effects that go on, of examples/lights in the Demo, with a low sun.
+# The player takes the wheel of the patrol car, turns the siren on with H, flashes the high beams with G, and then brakes. The car leaves the lamps behind.
+# A shot turns the lamp off, the campfire burns the whole time, and the flashlight goes on with the use key and keeps its light on an M-16.
+# Build the mod and the library first, turn the mod on, and run:
+#   python -I tools/pack_mod.py library/overrosa.lib work/light_files/overrosa/mods --force
+#   python -I tools/pack_mod.py examples/lights work/light_files/overrosa/mods --force
+#   write the line demo.lights in work/light_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/lights.txt --game work/orig_game --files work/light_files
+
+click Options
+click Keybindings
+click Mods
+shot keybindings
+click Back
+click Back
+click Demo
+wait 60
+sun 84
+teleport 0 0 -10
+wait 40
+place demo.lights:campfire 8 2.5 0 0
+place demo.lights:lamp 5 0 0 0
+give demo.lights:flashlight 0
+wait 120
+shot off
+keys fire 3
+wait 20
+shot flashlight
+give overrosa:m16 0
+give demo.lights:flashlight 1
+wait 60
+keys shift+fire 3
+keys shift+r 6
+wait 40
+aim
+wait 120
+shot flashlight_on_gun
+give overrosa:m16_magazine 1
+wait 30
+keys shift+r 6
+aim
+wait 200
+shot lamp_on
+keys fire 20
+wait 60
+shot lamp_out
+cleanup
+wait 10
+place demo.lights:patrol 0.3 1.7 0.1 180
+wait 90
+shot car_off
+keys e 4
+wait 60
+shot driver
+keys h 4
+wait 20
+freecam 140 5 2
+wait 5
+shot car_a
+wait 9
+shot car_b
+wait 9
+shot car_c
+wait 9
+shot car_d
+heard demo.lights:siren
+view third
+keys g 40
+shot high_beams
+wait 20
+shot high_beams_off
+keys w 60
+shot drive
+keys s 12
+shot brake
+wait 60
+freecam 140 5 2
+destroy
+wait 120
+shot smoke
+view first
+leave

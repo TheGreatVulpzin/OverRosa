@@ -23,19 +23,32 @@ typedef enum ModTarget {
     MOD_TARGET_NONE,
     MOD_TARGET_MODEL,
     MOD_TARGET_TEXTURE,
-    MOD_TARGET_SOUND,
+    MOD_TARGET_SOUND, /* a file, or for a key that takes a name a record with type=sound */
+    MOD_TARGET_BUILDING, /* a file of data/building */
     MOD_TARGET_ITEM,
     MOD_TARGET_BULLET,
     MOD_TARGET_VEHICLE,
-    MOD_TARGET_EFFECT,
+    MOD_TARGET_EFFECT, /* an effect or a sound */
     MOD_TARGET_SHOP,
     MOD_TARGET_ACTION,
-    MOD_TARGET_ENTITY, /* a thing that can be in the world: an item or a vehicle */
+    MOD_TARGET_PROP,
+    MOD_TARGET_STATUS,
+    MOD_TARGET_LOCATION,
+    MOD_TARGET_SPAWN_POINT,
+    MOD_TARGET_TEAM,
+    MOD_TARGET_MISSION,
+    MOD_TARGET_INPUT,
+    MOD_TARGET_ENTITY, /* a thing that can be in the world: an item, a vehicle or a prop */
+    MOD_TARGET_PRODUCT, /* a thing that a shop can sell: an entity or an action */
     MOD_TARGET_COUNT
 } ModTarget;
 
 /* The word for a kind of thing: "model", "effect". The kinds model, texture and sound are also the folders of the files. */
 const char *mod_target_name(ModTarget target);
+
+/* The kinds that a target stands for, from 0. An entity, a product and an effect have more than one, and any other target has only itself.
+ * MOD_TARGET_NONE is the end. */
+ModTarget mod_target_kind(ModTarget target, int number);
 
 /* The names of the game of one kind, from 0 with no gap, with no prefix. The number of an item or a bullet is its number in the game. */
 int mod_game_count(ModTarget target);
@@ -59,5 +72,9 @@ int mod_ref_split(const char *ref, const char *mod, char *out_mod, char *out_nam
 
 /* Take the next name of a list with commas and move "at" after it. Return 0 at the end. The spaces around a name go away. */
 int mod_list_next(const char **at, char *out, size_t size);
+
+/* Cut the weight off a name: "spark*3" becomes "spark" and gives 3. A name with no weight gives 1, and a wrong weight gives 0. */
+#define MOD_WEIGHT_MAX 1000
+int mod_name_weight(char *name);
 
 #endif /* SR_MOD_NAMES_H */

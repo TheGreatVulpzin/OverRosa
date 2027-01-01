@@ -37,12 +37,19 @@
  *                               Use both after spawn_car and spawn_crowd.
  *   teleport DX DY DZ           move the local human by DX DY DZ (world axes, in units) from where it is now. Every bone moves by the same
  *                               amount and keeps its speed, so the body is whole at the new place. Use a wait after it so the body settles.
+ *   list_players N              add N players with no human (1 to 200) to the teams of a round, to look at the player list
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
- *   sun DEG                     set the angle of the sun from straight up, 0 to 90 degrees (a low sun gives long shadows and a red light), while the game runs
+ *   sun DEG                     set the angle of the sun from straight up, 0 to 360 degrees (80 is the evening, 180 midnight, 280 the morning), while the game runs
+ *   timelapse FROM TO COUNT    move the sun from one tilt to the other in COUNT frames (0 to 720 degrees, so a night can cross 360)
+ *   meteor                      start a shooting star in the middle of the view (at night)
+ *   year PART                   the part of the year for the stars: 0 is January, 0.5 is July
+ *   moon PART                   set the phase of the moon, 0 to 1 (0 is the new moon, 0.25 the first quarter, 0.5 the full moon)
  *   shadows MODELS BUILDINGS INTERIORS
  *                               set the three shadow buttons of the options (1 on, 0 off) while the game runs
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
+ *   help on|off                 show the help lines of F1, or hide them
+ *   wheel <n>                   turn the mouse wheel, up for a number over 0
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
  *                               of the player (look, sweep) shows the body from other sides
@@ -64,10 +71,20 @@
  *                               named NAME_0, NAME_1, and so on, at the start and then after every EVERY frames. This is the turn that a player
  *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
  *   give MOD:NAME HAND          put a new item of a mod in a hand of the local human: HAND is 0 (right) or 1 (left). The items that the hand holds go away
+ *   place MOD:NAME AHEAD RIGHT UP TURN
+ *                               put a new object of a mod (a vehicle or a prop), or a vehicle of the game (overrosa:town), on the ground, AHEAD units
+ *                               in front of the local human, RIGHT units to its right and UP units over the ground, turned by TURN degrees. With 0 its
+ *                               front is to the human
+ *   destroy                     take all the health of the thing of the last "place", as a shot does. A prop with destroy_action then runs it
+ *   effect MOD:NAME AHEAD RIGHT UP
+ *                               play an effect at a place, as "place" gives it. The place is UP units over the ground
+ *   glass                       write in the log how many windows of the buildings and of the vehicles are whole, how many of the buildings are near the
+ *                               local human, and where the nearest one is
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
  *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
- *                               (run, and the other hand) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
+ *                               (run, and the other hand), e (use), h (the players of a round), j (the list of the statuses), c (the map), tab (the menu
+ *                               of a shop or a base), pageup and pagedown (the pages of a list) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
  *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
@@ -81,6 +98,8 @@
  *                               this point. record stop ends it. A script can have several starts and stops, and the frames between a stop and
  *                               the next start are not captured. A mark while the record is on also takes a capture, at the start of the part.
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
+ *   menu_wait FRAMES            wait in a menu, where the step wait has no game to look at
+ *   phase N                     change the phase of the game on this client: 1 the lobby, 2 the round, 3 the end of the round. For the music
  *   leave                       leave the game for the main menu
  *   leave editor                leave a building of the editor (click Editor, click a building) for the list and then for the main menu
  */
@@ -105,10 +124,11 @@ static ScriptStep script_steps[SCRIPT_MAX_LINES];
 static int script_count;
 static float script_human_distance, script_human_down;
 static float script_teleport[3];
-static int script_spawn_count, script_gametype;
+static int script_spawn_count, script_gametype, script_list_players;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
-extern double cl_sun_tilt_test;
+extern double cl_sun_tilt_test, cl_moon_phase_test, cl_year_test;
+extern int cl_meteor_test;
 extern int cl_shadow_models, cl_shadow_buildings, cl_shadow_interiors;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
@@ -191,6 +211,22 @@ static void script_freecam_task(void)
     sr_data_game.death_camera_ticks = 0;
     fprintf(stderr, "SMOKE script freecam target=%f %f %f camera=%f %f %f yaw=%f pitch=%f\n", target[0], target[1], target[2], camera->pos.x,
             camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
+/* On the main thread: players for the list of a round, with no human. They get a team each in turn. */
+static void script_crowd_list_task(void)
+{
+    int i, left = script_list_players;
+
+    for (i = 255; i > 0 && left > 0; i--)
+        if (!sr_players[i].active) {
+            memset(&sr_players[i], 0, sizeof(Player));
+            sr_players[i].active = 1;
+            sr_players[i].human_id = -1;
+            sr_players[i].team = left % 3;
+            sr_players[i].money = left * 10;
+            snprintf(sr_players[i].name, sizeof sr_players[i].name, "Player %d", left--);
+        }
 }
 
 static void script_gametype_task(void)
@@ -731,6 +767,22 @@ static void script_teleport_task(void)
     fprintf(stderr, "SMOKE script teleport hip=%f %f %f\n", human->bones[0].pos.x, human->bones[0].pos.y, human->bones[0].pos.z);
 }
 
+static int script_wheel, script_help;
+
+/* On the main thread: the mouse wheel, up for a number over 0. */
+static void script_wheel_task(void)
+{
+    if (script_wheel > 0)
+        cl_data_input_mouse.wheel_up += script_wheel;
+    else
+        cl_data_input_mouse.wheel_down -= script_wheel;
+}
+
+static void script_help_task(void)
+{
+    sr_data_option.help = script_help;
+}
+
 static void script_aim_task(void)
 {
     script_player()->move_mode = 2;
@@ -849,6 +901,12 @@ static void script_motion_task(void)
     memset(&script_motion, 0, sizeof script_motion);
 }
 
+static int script_phase;
+static void script_phase_task(void)
+{
+    sr_data_game.state = script_phase;
+}
+
 /* On the main thread: was the sound script_key heard? */
 static void script_heard_task(void)
 {
@@ -886,6 +944,145 @@ static void script_give_task(void)
     fprintf(stderr, "SMOKE script give %s type=%d item=%d hand=%d ok=%d\n", script_key, type, item, script_hand, script_result);
 }
 
+static float script_place[4];
+
+/* The place on the ground that a step names, from the local human, and the axes of a thing that looks at the human. */
+static void script_find_place(vec3 *at, vec3 rot[3])
+{
+    const Human *human = &sr_humans[script_player()->human_id];
+    vec3 ahead, right, down;
+
+    ahead.x = -human->bones[2].rot[2].x;
+    ahead.y = 0.0f;
+    ahead.z = -human->bones[2].rot[2].z;
+    normalizevector(&ahead, &ahead);
+    right.x = -ahead.z;
+    right.y = 0.0f;
+    right.z = ahead.x;
+    *at = human->bones[2].pos;
+    scaleaddvectors(at, at, &ahead, script_place[0]);
+    scaleaddvectors(at, at, &right, script_place[1]);
+    down = *at;
+    down.y -= 8.0f;
+    if (lineintersectlevel(&at->x, &down.x, 1))
+        at->y = sr_data_intersect.pos[1];
+    at->y += script_place[2];
+    /* The front of an object is -z. */
+    rot[0].x = -right.x; rot[0].y = 0.0f; rot[0].z = -right.z;
+    rot[1].x = 0.0f; rot[1].y = 1.0f; rot[1].z = 0.0f;
+    rot[2] = ahead;
+}
+
+/* On the main thread: play an effect in front of the local human. */
+static void script_effect_task(void)
+{
+    const int effect = effect_mods_find("", script_key);
+    EffectSource source = {0};
+
+    script_result = 0;
+    if (script_player()->human_id < 0 || effect < 0) {
+        fprintf(stderr, "SMOKE script effect: no effect %s\n", script_key);
+        return;
+    }
+    script_find_place(&source.pos, source.rot);
+    source.strength = 1.0f;
+    effect_play(effect, &source);
+    script_result = 1;
+    fprintf(stderr, "SMOKE script effect %s number=%d at %.2f %.2f %.2f, %d parts\n", script_key, effect, source.pos.x, source.pos.y, source.pos.z, effects_part_count());
+}
+
+static int script_placed = -1;
+
+/* On the main thread: put a new object of a mod in front of the local human. */
+static void script_place_task(void)
+{
+    const Human *human = &sr_humans[script_player()->human_id];
+    char mod[SCRIPT_LINE_SIZE], *name;
+    vec3 at, rot[3];
+    float low = 0.0f;
+    int type, object, k;
+
+    script_result = 0;
+    strcpy(mod, script_key);
+    name = strchr(mod, ':');
+    if (script_player()->human_id < 0 || name == NULL)
+        return;
+    *name++ = 0;
+    type = strcmp(mod, "overrosa") == 0 ? mod_game_find(MOD_TARGET_VEHICLE, name) : object_mods_find(mod, name);
+    if (type < 0) {
+        fprintf(stderr, "SMOKE script place: no object %s\n", script_key);
+        return;
+    }
+    script_find_place(&at, rot);
+    for (k = 0; k < sr_data_objecttype[type].num_particles; k++)
+        low = fminf(low, sr_data_objecttype[type].particles[k].pos.y);
+    at.y -= low;
+    rotateorientation(rot, &rot[1], script_place[3] * 0.017453292f);
+    object = createobject(type, &at, NULL, rot, 0);
+    script_result = object >= 0;
+    script_placed = object;
+    fprintf(stderr, "SMOKE script place %s type=%d object=%d at %.2f %.2f %.2f, head %.2f %.2f %.2f, human %.2f %.2f %.2f, ahead %.2f %.2f\n", script_key, type,
+            object, at.x, at.y, at.z, human->bones[2].pos.x, human->bones[2].pos.y, human->bones[2].pos.z, human->pos.x, human->pos.y, human->pos.z,
+            rot[2].x, rot[2].z);
+}
+
+/* On the main thread: count the windows that are whole. */
+static void script_glass_task(void)
+{
+    const vec3 *from = &sr_humans[script_player()->human_id].pos;
+    const Area *area = &sr_data_area[0];
+    float nearest = 1e9f;
+    vec3 place = {0};
+    int i, k, face, buildings = 0, vehicles = 0, near_30 = 0, near_100 = 0;
+
+    script_result = script_player()->human_id >= 0;
+    if (!script_result)
+        return;
+    for (i = 0; i < area->num_sectors; i++) {
+        const BlockSector *sector = &((const BlockSector *)&sr_data_area_sector.records)[i];
+
+        for (k = 0; k < 512 && sector->used; k++) {
+            const uint32_t word = sector->interior[k];
+            const AreaBlock *type = &sr_data_area_block[word & 0xffff];
+
+            for (face = 0; word >> 29 == 4 && face < type->num_hideable; face += 2) {
+                const int *corners = ((const int(*)[4])(uintptr_t)type->faces)[face];
+                const vec3 *verts = (const vec3 *)(uintptr_t)type->verts;
+                vec3 at;
+                float distance;
+
+                if (word >> 16 & 1u << face)
+                    continue;
+                at.x = area->origin.x + ((float)(sector->pos[0] * 8 + (k & 7)) + (verts[corners[0]].x + verts[corners[2]].x) * 0.5f) * area->block_size;
+                at.y = area->origin.y + ((float)(sector->pos[1] * 8 + (k >> 6)) + (verts[corners[0]].y + verts[corners[2]].y) * 0.5f) * area->block_size;
+                at.z = area->origin.z + ((float)(sector->pos[2] * 8 + (k >> 3 & 7)) + (verts[corners[0]].z + verts[corners[2]].z) * 0.5f) * area->block_size;
+                distance = (float)vectordistance(from, &at);
+                buildings++;
+                near_30 += distance < 30.0f;
+                near_100 += distance < 100.0f;
+                if (distance < nearest) {
+                    nearest = distance;
+                    place = at;
+                }
+            }
+        }
+    }
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++)
+        for (face = 0; sr_objects[i].active && face < sr_objects[i].num_faces; face++)
+            vehicles += sr_objects[i].faces[face].is_window == 1 && sr_objects[i].faces[face].health > 0;
+    fprintf(stderr, "SMOKE script glass buildings=%d near_30m=%d near_100m=%d vehicles=%d waiting=%d nearest=%.1f at %.1f %.1f %.1f human %.1f %.1f %.1f sprites=%d\n",
+            buildings, near_30, near_100, vehicles, blast_glass_waiting(), nearest, place.x, place.y, place.z, from->x, from->y, from->z, (int)sr_data_numofsprites);
+}
+
+/* On the main thread: break the last placed object. */
+static void script_destroy_task(void)
+{
+    script_result = script_placed >= 0 && sr_objects[script_placed].active;
+    if (script_result)
+        applydamageobject(script_placed, sr_objects[script_placed].health);
+    script_placed = -1;
+}
+
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
 static int script_key_mask(const char *list)
 {
@@ -915,6 +1112,22 @@ static int script_key_mask(const char *list)
             mask |= 128;
         else if (!strcmp(word, "fire"))
             mask |= SCRIPT_HELD_FIRE;
+        else if (!strcmp(word, "e"))
+            mask |= SCRIPT_HELD_E;
+        else if (!strcmp(word, "g"))
+            mask |= SCRIPT_HELD_G;
+        else if (!strcmp(word, "h"))
+            mask |= SCRIPT_HELD_H;
+        else if (!strcmp(word, "j"))
+            mask |= SCRIPT_HELD_J;
+        else if (!strcmp(word, "c"))
+            mask |= SCRIPT_HELD_C;
+        else if (!strcmp(word, "pageup"))
+            mask |= SCRIPT_HELD_PAGE_UP;
+        else if (!strcmp(word, "pagedown"))
+            mask |= SCRIPT_HELD_PAGE_DOWN;
+        else if (!strcmp(word, "tab"))
+            mask |= SCRIPT_HELD_TAB;
         else
             return -1;
     }
@@ -1009,6 +1222,7 @@ static int script_read(const char *path)
             }
         } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
+        } else if (!strcmp(step->word, "list_players") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
         } else if (!strcmp(step->word, "appearance") && (step->c = step->d = 0.0f, sscanf(text, "%f %f %f %f", &step->a, &step->b, &step->c, &step->d) >= 2) && step->a >= 0.0f &&
                    step->a < 4096.0f && step->b >= 0.0f && (step->b <= 8.0f || step->b == 255.0f) && step->c >= 0.0f && step->c < 8.0f &&
@@ -1016,10 +1230,16 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "variants") && (got = 0, sscanf(text, "%f %f %n", &step->a, &step->b, &got) >= 2) && got > 0 && text[got] != 0 &&
                    step->a >= 0.0f && step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f) {
             strcpy(step->text, text + got);
-        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
+        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 360.0f) {
+        } else if (!strcmp(step->word, "timelapse") && sscanf(text, "%f %f %d", &step->a, &step->b, &step->count) == 3 && step->a >= 0.0f &&
+                   step->a <= 720.0f && step->b >= 0.0f && step->b <= 720.0f && step->count > 0 && step->count <= 100000) {
+        } else if (!strcmp(step->word, "meteor") && text[0] == 0) {
+        } else if (!strcmp(step->word, "year") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
+        } else if (!strcmp(step->word, "moon") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
-        } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
+        } else if (!strcmp(step->word, "phase") && sscanf(text, "%d", &step->count) == 1 && step->count >= 1 && step->count <= 3) {
+        } else if ((!strcmp(step->word, "wait") || !strcmp(step->word, "menu_wait")) && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
         } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
@@ -1039,7 +1259,10 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
                    step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
             step->count = (int)(script_cam_up * 1000.0f);
-        } else if (!strcmp(step->word, "aim") && *text == 0) {
+        } else if ((!strcmp(step->word, "aim") || !strcmp(step->word, "destroy") || !strcmp(step->word, "glass")) && *text == 0) {
+        } else if (!strcmp(step->word, "help") && (!strcmp(text, "on") || !strcmp(text, "off"))) {
+            step->count = !strcmp(text, "on");
+        } else if (!strcmp(step->word, "wheel") && sscanf(text, "%d", &step->count) == 1 && step->count >= -20 && step->count <= 20 && step->count != 0) {
         } else if (!strcmp(step->word, "view") && (!strcmp(text, "first") || !strcmp(text, "third"))) {
             strcpy(step->text, text);
         } else if (!strcmp(step->word, "sweep")) {
@@ -1089,6 +1312,12 @@ static int script_read(const char *path)
                 fclose(file);
                 return 0;
             }
+        } else if (!strcmp(step->word, "place") && sscanf(text, "%79s %f %f %f %f", step->text, &step->a, &step->b, &step->c, &step->d) == 5 &&
+                   strchr(step->text, ':') != NULL) {
+            /* The step has its values. */
+        } else if (!strcmp(step->word, "effect") && sscanf(text, "%79s %f %f %f", step->text, &step->a, &step->b, &step->c) == 4 &&
+                   strchr(step->text, ':') != NULL) {
+            step->d = 0.0f;
         } else if (!strcmp(step->word, "heard") && strchr(text, ':') != NULL && strchr(text, ' ') == NULL && strlen(text) < 80) {
             strcpy(step->text, text);
         } else if ((!strcmp(step->word, "mark") || !strcmp(step->word, "motion")) && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
@@ -1140,6 +1369,26 @@ static int script(void)
                 return 0;
             if (!script_result)
                 return fail(!strcmp(step->word, "give") ? "the item did not go in the hand" : "the sound did not play");
+        } else if (!strcmp(step->word, "place") || !strcmp(step->word, "effect")) {
+            script_key = step->text;
+            script_place[0] = step->a;
+            script_place[1] = step->b;
+            script_place[2] = step->c;
+            script_place[3] = step->d;
+            if (!run_on_main(!strcmp(step->word, "place") ? script_place_task : script_effect_task))
+                return 0;
+            if (!script_result)
+                return fail(!strcmp(step->word, "place") ? "the object is not in the world" : "the effect did not play");
+        } else if (!strcmp(step->word, "glass")) {
+            if (!run_on_main(script_glass_task))
+                return 0;
+            if (!script_result)
+                return fail("there is no local human");
+        } else if (!strcmp(step->word, "destroy")) {
+            if (!run_on_main(script_destroy_task))
+                return 0;
+            if (!script_result)
+                return fail("there is no object of a place step");
         } else if (!strcmp(step->word, "motion")) {
             script_key = step->text;
             if (!run_on_main(script_motion_task))
@@ -1149,6 +1398,8 @@ static int script(void)
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
             frame_log_phase++;
+            /* The place of the part in the video of SR_SMOKE_VIDEO, to cut it out later. */
+            fprintf(stderr, "SMOKE mark %s video_frame=%ld\n", step->text, InterlockedCompareExchange(&video_frames, 0, 0));
             script_record_count = 0;
             /* A part that starts while the record is on gets a capture at its start. */
             script_record_since = script_record_every > 0 ? script_record_every : 0;
@@ -1159,6 +1410,13 @@ static int script(void)
             /* The start point takes a capture at once. */
             script_record_since = script_record_every;
             if (script_record_every > 0 && !script_tick())
+                return 0;
+        } else if (!strcmp(step->word, "menu_wait")) {
+            if (!wait_screen(NULL, (unsigned)step->count, 0, STEP_MS, "script menu wait"))
+                return 0;
+        } else if (!strcmp(step->word, "phase")) {
+            script_phase = step->count;
+            if (!run_on_main(script_phase_task))
                 return 0;
         } else if (!strcmp(step->word, "wait")) {
             if (script_record_every > 0) {
@@ -1278,10 +1536,28 @@ static int script(void)
             scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;
+        } else if (!strcmp(step->word, "timelapse")) {
+            int n;
+
+            for (n = 1; n <= step->count; n++) {
+                cl_sun_tilt_test = fmod(step->a + ((double)step->b - step->a) * n / step->count, 360.0);
+                if (!wait_screen(game_screen, 1, 0, STEP_MS, "script timelapse") || !script_tick())
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "year")) {
+            cl_year_test = step->a;
+        } else if (!strcmp(step->word, "moon")) {
+            cl_moon_phase_test = step->a;
+        } else if (!strcmp(step->word, "meteor")) {
+            cl_meteor_test = 1;
         } else if (!strcmp(step->word, "shadows")) {
             cl_shadow_models = step->count;
             cl_shadow_buildings = (int)step->b;
             cl_shadow_interiors = (int)step->c;
+        } else if (!strcmp(step->word, "list_players")) {
+            script_list_players = step->count;
+            if (!run_on_main(script_crowd_list_task))
+                return 0;
         } else if (!strcmp(step->word, "gametype")) {
             script_gametype = step->count;
             if (!run_on_main(script_gametype_task))
@@ -1335,6 +1611,14 @@ static int script(void)
         } else if (!strcmp(step->word, "aim")) {
             if (!run_on_main(script_aim_task))
                 return 0;
+        } else if (!strcmp(step->word, "help")) {
+            script_help = step->count;
+            if (!run_on_main(script_help_task))
+                return 0;
+        } else if (!strcmp(step->word, "wheel")) {
+            script_wheel = step->count;
+            if (!run_on_main(script_wheel_task))
+                return 0;
         } else if (!strcmp(step->word, "view")) {
             script_third = !strcmp(step->text, "third");
             script_cam_follow = 0;
@@ -1384,8 +1668,18 @@ static int script(void)
         } else if (!strcmp(step->word, "keys")) {
             int n, taken = 0;
             char name[SCRIPT_LINE_SIZE + 8];
+            const SmokeFrame view = snapshot();
 
             InterlockedExchange(&script_held_request, (LONG)step->b);
+            /* A menu has no ticks of the game, so it counts frames. */
+            if (!game_screen(&view)) {
+                const int ok = wait_screen(NULL, step->count, 0, STEP_MS, "script keys in a menu");
+
+                InterlockedExchange(&script_held_request, 0);
+                if (!ok || !wait_screen(NULL, INPUT_FRAMES, 0, STEP_MS, "script keys up"))
+                    return 0;
+                continue;
+            }
             for (n = 0; n <= step->count; n++) {
                 if (n > 0 && (script_cam_follow ? !run_on_main(script_freecam_task) : 0))
                     return 0;

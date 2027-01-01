@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 . (Join-Path $PSScriptRoot 'server_data.ps1')
+. (Join-Path $PSScriptRoot 'library.ps1')
 if (-not $DataDir) { throw 'Pass -DataDir with the server data directory.' }
 $dataFiles = @(Get-ServerDataFiles $DataDir)
 
@@ -45,6 +46,12 @@ $sources = [ordered]@{
 $allowed = @($sources.Keys) + @('version.txt')
 $allowed += @($dataFiles | ForEach-Object { "data/$($_.Relative)" })
 $directories = @('data', 'data/block', 'data/building', 'data/texture', 'data/weapon')
+$libraries = Join-Path $output 'library'
+$libraryFiles = @(Build-Libraries $repo $libraries)
+$allowed += @($libraryFiles | ForEach-Object { "overrosa/mods/$_" })
+$directories += @('overrosa', 'overrosa/mods')
+$directories += @(Get-ChildItem -LiteralPath $libraries -Recurse -Directory | ForEach-Object {
+    'overrosa/mods/' + $_.FullName.Substring($libraries.Length + 1).Replace('\', '/') })
 
 # Copy build outputs, package defaults and checked data files.
 # The package has no config.txt: the launcher creates it with a new admin password.
@@ -90,6 +97,8 @@ foreach ($file in $dataFiles) {
     New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force | Out-Null
     Copy-Item -LiteralPath $file.FullName -Destination $target -Force
 }
+New-Item -ItemType Directory -Path (Join-Path $package 'overrosa\mods') -Force | Out-Null
+Copy-Item -Path (Join-Path $libraries '*') -Destination (Join-Path $package 'overrosa\mods') -Recurse -Force
 [IO.File]::WriteAllText((Join-Path $package 'version.txt'),
     "$Version`ncommit $commit`nbuilt $date`n", [Text.UTF8Encoding]::new($false))
 Assert-Package

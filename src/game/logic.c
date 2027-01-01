@@ -9,9 +9,15 @@
 #include "economy.h"
 #include "events.h"
 #include "humans.h"
+#include "input_mods.h"
+#include "item_containers.h"
+#include "item_parts.h"
 #include "items.h"
+#include "mission_mods.h"
 #include "objects.h"
 #include "server.h"
+#include "shops.h"
+#include "spawn_points.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_server.h"
@@ -46,6 +52,9 @@ void logic_player(int player)
     Human *h;
     if ((uint32_t)human >= SR_HUMAN_CAPACITY)
         return;
+    /* A shop of a mod comes before the shop of the game in the same building. */
+    if (shops_player(player))
+        return;
     h = sr_data_human + human;
     for (building = 0; building < count; ++building) {
         int type = *(const int *)(types + building * 0x9dc);
@@ -68,7 +77,7 @@ void logic_player(int player)
         }
         return;
     }
-    if (p->team < 5 && pointinsidebase(&h->pos.x, p->team, 0)) {
+    if (team_in_play(p->team) && pointinsidebase(&h->pos.x, p->team, 0)) {
         if (!p->menu)
             p->menu = 3;
     } else {
@@ -169,6 +178,11 @@ int logic_createcar(int type, int team, int color)
     TeamCarSpot *spots;
     if (team == -1)
         return -1;
+#ifdef SR_OVERROSA_TABLES
+    i = team_new_vehicle(team, type, color);
+    if (i != TEAM_NO_PLACES)
+        return i;
+#endif
     count = *(int *)TEAM_FIELD(team0_num_car_spots, team);
     spots = (TeamCarSpot *)TEAM_FIELD(team0_car_spots, team);
     for (i = 0; i < count; ++i)
@@ -195,8 +209,8 @@ static void close_team_phone(int item)
 void logic_setteammanager(int team, int player)
 {
     int *manager = (int *)TEAM_FIELD(team0_manager, team);
-    uint32_t first = ((uint32_t)team + 1) * 0x457u;
-    uint32_t second = (uint32_t)team * 0x457u + 0x458u;
+    uint32_t first = (uint32_t)team_phone(team);
+    uint32_t second = first + 1;
     int item, a, b;
     float angle;
     vec3 pos, rot[3];
@@ -230,8 +244,8 @@ void logic_setteammanager(int team, int player)
         createevent_updateiteminfo(b);
     }
     *manager = player;
-    sprintf(g_manager_msg, "%s is now manager of %s", sr_players[player].name, g_teamname[team]);
-    sr_createevent_message(0, g_manager_msg, -1, 0);
+    if (team_manager_text(team, player, g_manager_msg, sizeof g_manager_msg))
+        sr_createevent_message(0, g_manager_msg, -1, 0);
 }
 
 void logic_farbslist(int rank)
@@ -264,6 +278,8 @@ static void item_action(int human, PlayerAction *action)
         hand = 0;
     else if (h->inventory[1].count > 0 && h->inventory[1].items[0] == item)
         hand = 1;
+    if (hand == -1 && (uint32_t)item < SR_ITEM_CAPACITY && item_storage_object(it) != -1)
+        human_take_stored(human, item, value);
     if (hand == -1)
         return;
     if (it->type == 16) {
@@ -294,9 +310,13 @@ static void item_action(int human, PlayerAction *action)
         if (selected > it->last_bill)
             selected = it->last_bill;
         it->num_bills = selected;
-    } else if (it->type == 23 && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
+    } else if (item_is_container(it->type)) {
+        human_take_stored(human, item, value);
+    } else if (item_is_phone(it->type) && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
         it->phone_number = it->phone_number * 10 + value;
-        createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);
+        actions_item_event(item, EVENT_DIAL);
+        if (!actions_item_shows(item, EVENT_DIAL))
+            createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);
         it->info = it->phone_number;
         createevent_updateiteminfo(item);
     }
@@ -306,7 +326,7 @@ static void bank_action(int player, int value, int own)
 {
     Player *p = &sr_players[player];
     Human *h = &sr_humans[p->human_id];
-    int *balance = own ? &p->money : &g_market.stocks[p->team].stake;
+    int *balance = own ? &p->money : &TEAM_STOCK(p->team)->stake;
     if ((uint32_t)(value - 1) < 6) {
         int bill = g_dollarbillvalue[value];
         int previous = *balance;
@@ -338,11 +358,19 @@ static void bank_action(int player, int value, int own)
     if (value == 7) {
         if (h->inventory[0].count > 0) {
             int item = h->inventory[0].items[0];
+            if (!own && mission_mods_bank(player, item))
+                return;
             if (sr_items[item].type == 16) {
                 if (own)
                     p->money += item_billvalue(item);
                 else
                     logic_addteamcash(p->team, item_billvalue(item));
+                sr_items[item].time_to_live = 0;
+            } else if (item_is_money(sr_items[item].type)) {
+                if (own)
+                    p->money += item_money_value(item);
+                else
+                    logic_addteamcash(p->team, item_money_value(item));
                 sr_items[item].time_to_live = 0;
             } else if (!own) {
                 int j;
@@ -378,11 +406,13 @@ void logic_playeractions(int player)
                 if (h->inventory[0].count > 0) {
                     int phone = h->inventory[0].items[0];
                     int linked = sr_items[phone].linked_item;
-                    if (sr_items[phone].type == 23 && linked != -1 && sr_items[linked].linked_item == phone)
+                    if (item_is_phone(sr_items[phone].type) && linked != -1 && sr_items[linked].linked_item == phone)
                         sr_createevent_message(2, a->text, linked, a->arg_b);
                 }
             }
         }
+        if (a->kind == 0 && a->arg_a == MENU_INPUT)
+            input_mods_event(player, a->arg_b);
         if (a->kind == 0 && p->menu == a->arg_a) {
             int id = a->arg_a, value = a->arg_b;
             if (human == -1) {
@@ -400,23 +430,26 @@ void logic_playeractions(int player)
                     createevent_updateplayer(player);
                 } else if (id == 1 && value == 1) {
                     int r;
+                    float heading = -1.5707963705062866f;
                     vec3 pos, rot[3];
                     p->team = 7;
-                    pos.x = (float)((double)g_game_world.spawn.x + 1.0);
-                    pos.y = g_game_world.spawn.y;
-                    pos.z = (float)((double)g_game_world.spawn.z + 1.0);
-                    r = os_rand() & 255;
-                    pos.x = (float)(((double)g_game_world.spawn_size_x - 2.0) * r * 0.5 * 0.00390625 + pos.x);
-                    pos.z = (float)((double)g_game_world.spawn_size_z * 0.25 + pos.z);
-                    r = os_rand() & 255;
-                    pos.z = (float)(((double)g_game_world.spawn_size_z - 2.0) * r * 0.5 * 0.00390625 + pos.z);
+                    if (!spawn_start(&pos, &heading)) {
+                        pos.x = (float)((double)g_game_world.spawn.x + 1.0);
+                        pos.y = g_game_world.spawn.y;
+                        pos.z = (float)((double)g_game_world.spawn.z + 1.0);
+                        r = os_rand() & 255;
+                        pos.x = (float)(((double)g_game_world.spawn_size_x - 2.0) * r * 0.5 * 0.00390625 + pos.x);
+                        pos.z = (float)((double)g_game_world.spawn_size_z * 0.25 + pos.z);
+                        r = os_rand() & 255;
+                        pos.z = (float)(((double)g_game_world.spawn_size_z - 2.0) * r * 0.5 * 0.00390625 + pos.z);
+                    }
                     resetorientation(rot);
-                    rotateorientation(rot, &rot[1], -1.5707963705062866f);
+                    rotateorientation(rot, &rot[1], heading);
                     human = createhuman(&pos.x, &rot[0].x, player);
                     p->human_id = human;
                     if (human != -1) {
                         sr_humans[human].account = p->account;
-                        sr_humans[human].axis = -1.5707963705062866f;
+                        sr_humans[human].axis = heading;
                         createevent_updateplayer(player);
                         createevent_updateplayer_finance(player);
                         p->menu = 0;
@@ -447,6 +480,8 @@ void logic_playeractions(int player)
                         p->menu = 9;
                 }
             }
+            if (id == MENU_SHOP)
+                shops_action(player, value);
             human = p->human_id;
             if (p->team != -1 && human != -1) {
                 Human *h = &sr_humans[human];
@@ -533,7 +568,7 @@ void logic_playeractions(int player)
                     if (value == 16)
                         p->menu = 3;
                 } else if (id == 11) {
-                    if (p->team >= 0 && p->team < 5)
+                    if (team_in_play(p->team))
                         bank_action(player, value, 0);
                 } else if (id == 12) {
                     bank_action(player, value, 1);
@@ -587,12 +622,12 @@ void logicsimulation(void)
                 logic_player(i);
             }
         }
-    for (k = 0; k < 8; ++k)
+    for (k = 0; k < team_end(); ++k)
         *(int *)TEAM_FIELD(team0_members, k) = 0;
     for (i = 0; i < 256; ++i) {
         Player *p = &sr_players[i];
         if (p->active) {
-            if (p->team >= 0 && p->team < 5 && p->human_id != -1)
+            if (team_in_play(p->team) && p->human_id != -1)
                 ++*(int *)TEAM_FIELD(team0_members, p->team);
             if (p->chat_block > 0)
                 --p->chat_block;

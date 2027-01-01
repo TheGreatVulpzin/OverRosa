@@ -72,7 +72,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (file == NULL)
         return 0;
     memcpy(file, data + 1, length);
-    switch (data[0] % 7) {
+    switch (data[0] % 8) {
     case 0:
         if (media_check_csm(file, length, &view) == NULL) {
             touch(view.vert, view.vert_size);
@@ -92,6 +92,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         break;
     case 1:
         media_check_wav(file, length);
+        break;
+    case 7:
+        media_check_ogg(file, length, NULL);
         break;
     case 2:
         media_check_png(file, length);

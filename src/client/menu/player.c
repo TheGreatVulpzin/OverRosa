@@ -10,6 +10,8 @@
 #include "client.h"
 #include "../../game/items.h"
 #include "menu/items.h"
+#include "menu/shop.h"
+#include "shops.h"
 #include "sr_runtime.h"
 
 #define BUTTON_FONT 16.0f
@@ -324,6 +326,7 @@ void __cdecl playermenu(int index)
     case MENU_BUILDING_BUY: playermenu_building_buy(index); break;
     case MENU_BANK:
     case MENU_BANK_2: playermenu_banking(index); break;
+    case MENU_SHOP: shop_menu_build(index); break;
     default: done_button(128.0f); break;
     }
 }

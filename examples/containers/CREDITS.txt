@@ -1,0 +1,9 @@
+The files of this mod that other people made. The script make_files.py draws all the other ones.
+
+Sounds: cut, made mono, without the lowest tones and set to one loudness.
+    sound/safe_open.wav     "Safe Open - 1" by SpaceJoe, CC BY 4.0. https://freesound.org/s/583884/
+    sound/safe_lock.wav     "Bank Vault Combination Lock Sound - V5" by Pixeliota, CC0 1.0. https://freesound.org/s/678253/
+    sound/safe_rattle.wav   "Doorknob rattle 1" by CastIronCarousel, CC0 1.0. https://freesound.org/s/216869/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

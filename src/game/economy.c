@@ -3,6 +3,7 @@
 
 #include "events.h"
 #include "logic.h"
+#include "mission_mods.h"
 #include "sr_os.h"
 #include "sr_server.h"
 #ifdef SR_OVERROSA_TABLES
@@ -10,6 +11,7 @@
 
 #include "building_roles.h"
 #include "item_mods.h"
+#include "prop_mods.h"
 #include "vehicle_mods.h"
 #endif
 
@@ -20,7 +22,7 @@
 static void split_stock(int team, int shares)
 {
     int i;
-    Stock *stock = &g_market.stocks[team];
+    Stock *stock = TEAM_STOCK(team);
 
     stock->shares = shares * 5;
     stock->price = (float)((double)stock->price * 0.20000000298023224);
@@ -38,7 +40,7 @@ void economysimulation(void)
     int team, i, slot, j;
 
     for (team = 0; team < 3; ++team) {
-        Stock *stock = &g_market.stocks[team];
+        Stock *stock = TEAM_STOCK(team);
         int cash = *(int *)TEAM_FIELD(team0_cash, team);
         float growth = (float)((double)cash / 100.0 - 0.5);
         for (i = 0; i < 256; ++i) {
@@ -71,7 +73,7 @@ void economysimulation(void)
         for (i = 0; i < 256; ++i) {
             Player *player = &sr_players[i];
             if (player->active && player->ready > 0 && player->team == team) {
-                double value = (double)g_market.stocks[player->team].price *
+                double value = (double)TEAM_STOCK(player->team)->price *
                                player->stocks + player->money;
                 if ((double)best < value) {
                     best = (int)value;
@@ -123,29 +125,37 @@ static int car_is_sold(int type)
     return entry == NULL || mod_sale_in(&entry->record.sale, "overrosa:cars");
 }
 
-/* The cars with a record that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
+static void add_mod_row(int (*rows)[3], int *count, int type)
+{
+    int row;
+
+    for (row = 0; row < *count; ++row)
+        if (rows[row][0] == type)
+            return;
+    rows[*count][0] = type;
+    rows[*count][1] = sr_data_objecttype[type].price;
+    rows[*count][2] = os_rand() % 6;
+    ++*count;
+}
+
+/* The cars and the props with a record that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
  * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
 static void add_mod_car_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const VehicleCatalog *catalog = vehicle_mods_catalog();
+    const PropCatalog *props = prop_mods_catalog();
     const int market = strcmp(label, "overrosa:cars") == 0;
-    int i, row;
+    int i;
 
     for (i = 0; i < VEHICLE_CATALOG_PLACES && *count < limit; ++i) {
         const int type = mod_type_number(&mod_type_vehicle, i);
-        int present = 0;
 
-        if (catalog->entries[i].mod[0] == 0 || (market && market_picks(type)) || !mod_sale_in(&catalog->entries[i].record.sale, label))
-            continue;
-        for (row = 0; row < *count; ++row)
-            present |= rows[row][0] == type;
-        if (present)
-            continue;
-        rows[*count][0] = type;
-        rows[*count][1] = sr_data_objecttype[type].price;
-        rows[*count][2] = os_rand() % 6;
-        ++*count;
+        if (catalog->entries[i].mod[0] != 0 && !(market && market_picks(type)) && mod_sale_in(&catalog->entries[i].record.sale, label))
+            add_mod_row(rows, count, type);
     }
+    for (i = 0; i < props->count && *count < limit; ++i)
+        if (props->entries[i].mod[0] != 0 && mod_sale_in(&props->entries[i].record.sale, label))
+            add_mod_row(rows, count, CONTENT_PROP_TYPES_BASE + i);
 }
 #endif
 
@@ -302,9 +312,9 @@ void playerbuystock(int i, int n)
     Stock *stock;
     int shares;
     double cost;
-    if (player->team == -1)
+    if (player->team == -1 || !team_has_shares(player->team))
         return;
-    stock = &g_market.stocks[player->team];
+    stock = TEAM_STOCK(player->team);
     shares = stock->shares;
     if (shares < 100000) {
         if (shares + n > 99999)
@@ -328,7 +338,7 @@ void playersellstock(int i, int n)
     int j;
     if (player->team == -1 || n > player->stocks)
         return;
-    stock = &g_market.stocks[player->team];
+    stock = TEAM_STOCK(player->team);
     price = stock->price;
     for (j = 0; j < 16; ++j) {
         Mission *mission = &team_missions(player->team)[j];
@@ -340,6 +350,8 @@ void playersellstock(int i, int n)
                 price = (float)((double)price - (double)difference / stock->shares);
         }
     }
+    if (stock->shares > 0)
+        price = (float)((double)price - (double)mission_mods_spent(player->team) / stock->shares);
     fee = sr_game.gametype == 3 ? 0.98f : 0.95f;
     player->money = (int)((double)fee * price * n + player->money);
     stock->shares -= n;
@@ -376,8 +388,8 @@ void playerdeathtax(uint32_t i)
     over = player->money - 10000;
     if (over > 0)
         player->money -= (int)((double)over * 0.05000000074505806);
-    if (player->team != -1 && player->team < 5) {
-        Stock *stock = &g_market.stocks[player->team];
+    if (team_has_shares(player->team)) {
+        Stock *stock = TEAM_STOCK(player->team);
         int n = (int)(((double)player->stocks * stock->price - 0.0) / stock->price);
         if (n > 0) {
             n /= 10;
@@ -414,7 +426,7 @@ void playerteamkilltax(int i, int damage)
         take = 0;
     player->money -= take;
     if (player->team != -1) {
-        Stock *stock = &g_market.stocks[player->team];
+        Stock *stock = TEAM_STOCK(player->team);
         float x = (float)((double)t / 100.0);
         int n;
         fraction = (float)((double)x * 0.05000000074505806);
@@ -434,19 +446,20 @@ void playerteamkilltax(int i, int damage)
 
 void logic_addteamcash(int team, int amount)
 {
-    Stock *stock = &g_market.stocks[team];
+    Stock *stock = TEAM_STOCK(team);
     int shares = stock->shares;
     int members = *(int *)TEAM_FIELD(team0_members, team);
     int per = amount;
     int i;
-    if (shares > 0)
+    const int divides = team_has_shares(team) && shares > 0;
+    if (divides)
         stock->price = (float)((double)amount / shares + stock->price);
     if (members > 0)
         per = amount / members;
     for (i = 0; i < 256; ++i) {
         Player *player = &sr_players[i];
         if (player->active && player->team == team) {
-            float fraction = (float)(1.0 - (double)player->stocks / shares);
+            float fraction = divides ? (float)(1.0 - (double)player->stocks / shares) : 1.0f;
             if (fraction < 0.0f)
                 fraction = 0.0f;
             else if (fraction > 1.0f)
@@ -464,8 +477,9 @@ void logic_teammissioncomplete(int team, int m)
 {
     int id = team_missions(team)[m].scenario;
     int t, j, i;
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    mission_mods_game_completed(team, team_missions(team)[m].kind);
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         for (j = 0; j < 16; ++j) {
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
@@ -502,8 +516,8 @@ void logic_teammissioncomplete(int team, int m)
             sr_createevent_updatemission(t, j);
         }
     }
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         if (stock->price < 10.0f)
             stock->price = 10.0f;
         if (stock->price > 500.0)
@@ -515,8 +529,8 @@ void logic_teammissioncomplete(int team, int m)
 void scenario_setmissioninactive(int id)
 {
     int t, j;
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         for (j = 0; j < 16; ++j) {
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
@@ -550,5 +564,40 @@ int scenario_getnumofmissions(int team)
                 ++count;
         }
     }
-    return count;
+    return count + mission_mods_drawn(team);
+}
+
+static void limit_price(int team)
+{
+    Stock *stock = TEAM_STOCK(team);
+
+    if (stock->price < 10.0f)
+        stock->price = 10.0f;
+    if (stock->price > 500.0)
+        split_stock(team, stock->shares);
+}
+
+void economy_mission_money(int team, int money)
+{
+    Stock *stock = TEAM_STOCK(team);
+    int left = -money;
+
+    if (money > 0) {
+        stock->stake += money;
+        return;
+    }
+    if (left > stock->stake)
+        left = stock->stake > 0 ? stock->stake : 0;
+    stock->stake -= left;
+    if (stock->shares > 0)
+        stock->price = (float)((double)stock->price - (double)(-money - left) / stock->shares);
+    limit_price(team);
+}
+
+void economy_change_price(int team, float change)
+{
+    if (change == 0.0f || !team_has_shares(team))
+        return;
+    TEAM_STOCK(team)->price *= 1.0f + change;
+    limit_price(team);
 }

@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "files.h"
+#include "mod_keys.h"
 #include "mod_manifest.h"
 #include "mod_message.h"
 
@@ -227,11 +228,10 @@ static char *trim(char *text)
 
 /* A mod is valid when its folder holds a manifest (mod.ini) with an id that is the name of the
  * folder and the format of this build, and when it has no scripts folder. */
-static int mod_valid(const char *id)
+static int mod_valid(const char *id, ModManifest *manifest)
 {
     static char text[MOD_INI_MAX_BYTES + 1]; /* too large for the stack */
     char path[ASSET_PATH_SIZE], why[MESSAGE_SIZE];
-    ModManifest manifest;
     int length;
 
     if (!sr_name_ok(id))
@@ -239,7 +239,7 @@ static int mod_valid(const char *id)
     length = snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
     if (length < 0 || (size_t)length >= sizeof path || fs.read_text(fs.context, path, text, sizeof text) < 0)
         return 0;
-    if (!mod_manifest_parse(text, &manifest) || mod_manifest_problem(&manifest, id, why, sizeof why, NULL) != NULL)
+    if (!mod_manifest_parse(text, manifest) || mod_manifest_problem(manifest, id, why, sizeof why, NULL) != NULL)
         return 0;
     length = snprintf(path, sizeof path, "%s/%s/scripts", ASSET_MOD_ROOT, id);
     return length > 0 && (size_t)length < sizeof path && !fs.exists(fs.context, path);
@@ -247,12 +247,13 @@ static int mod_valid(const char *id)
 
 int asset_core_mods_set(const char *const *ids, int count)
 {
+    ModManifest manifest;
     int i, k;
 
     generation++;
     free_local();
     for (i = 0; i < count && local_total < ASSET_MAX_MODS; i++) {
-        if (ids[i] == NULL || !mod_valid(ids[i]))
+        if (ids[i] == NULL || !mod_valid(ids[i], &manifest))
             continue;
         for (k = 0; k < local_total; k++)
             if (compare_no_case(local[k].id, ids[i]) == 0)
@@ -266,6 +267,50 @@ int asset_core_mods_set(const char *const *ids, int count)
     if (!session_on)
         registries_from_local();
     return local_total;
+}
+
+typedef struct Libraries {
+    char ids[ASSET_MAX_MODS][ASSET_NAME_SIZE];
+    int count;
+} Libraries;
+
+/* Add the libraries that a list of needs names ("demo.guns 1.2, lib.sounds"). "room" is how many can still come. */
+static void add_libraries(Libraries *found, const char *needs, int room)
+{
+    char one[ASSET_NAME_SIZE * 2];
+    ModManifest manifest;
+    int i;
+
+    while (found->count < room && mod_list_next(&needs, one, sizeof one)) {
+        one[strcspn(one, " \t")] = 0;
+        if (strlen(one) >= ASSET_NAME_SIZE)
+            continue;
+        for (i = 0; i < found->count && compare_no_case(found->ids[i], one) != 0; i++)
+            ;
+        if (i == found->count && mod_valid(one, &manifest) && manifest.library)
+            strcpy(found->ids[found->count++], one);
+    }
+}
+
+/* The libraries that the mods of the player need, also the ones of a library, come before the mods. The player does not choose them. */
+static int mods_with_libraries(const char *const *ids, int count)
+{
+    static Libraries found; /* too large for the stack */
+    const char *all[ASSET_MAX_MODS];
+    ModManifest manifest;
+    int i, total = 0;
+
+    found.count = 0;
+    for (i = 0; i < count + found.count; i++)
+        if (mod_valid(i < count ? ids[i] : found.ids[i - count], &manifest)) {
+            add_libraries(&found, manifest.requires, ASSET_MAX_MODS - count);
+            add_libraries(&found, manifest.optional, ASSET_MAX_MODS - count);
+        }
+    for (i = found.count - 1; i >= 0; i--)
+        all[total++] = found.ids[i];
+    for (i = 0; i < count; i++)
+        all[total++] = ids[i];
+    return asset_core_mods_set(all, total);
 }
 
 int asset_core_mods_load(void)
@@ -288,7 +333,7 @@ int asset_core_mods_load(void)
             continue;
         ids[count++] = id;
     }
-    return asset_core_mods_set(ids, count);
+    return mods_with_libraries(ids, count);
 }
 
 int asset_core_mod_count(void)

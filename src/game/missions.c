@@ -6,6 +6,7 @@
 #include "economy.h"
 #include "items.h"
 #include "logic.h"
+#include "mission_mods.h"
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
@@ -75,7 +76,7 @@ void createmission_threeway(int unused, int n, const int *teams)
         m->partner = teams[0];
         m->stake = 0;
         if (i > 0 && i <= doubled) {
-            Stock *stock = &g_market.stocks[team];
+            Stock *stock = TEAM_STOCK(team);
             int r = os_rand() % (rewards[i] / 750 + 1) + rewards[i] / 1000;
             int value;
             if (r < 1)
@@ -212,9 +213,10 @@ void createscenario_world(void)
     int team;
     g_scenario.avg_members = 0;
     g_scenario.num_teams = 0;
-    for (team = 0; team < 5; ++team) {
+    for (team = 0; team < team_end(); ++team) {
         int members = *(int *)TEAM_FIELD(team0_members, team);
-        if (members > 0) {
+        /* A team with no shares gets no mission of the game. */
+        if (members > 0 && team_has_shares(team) && g_scenario.num_teams < (int)(sizeof g_scenario.teams / sizeof g_scenario.teams[0])) {
             int missions = scenario_getnumofmissions(team);
             if (missions < 1 || (g_game_world.clock % 0x34bc0 == 0 && missions < 2)) {
                 g_scenario.teams[g_scenario.num_teams++] = team;
@@ -226,8 +228,8 @@ void createscenario_world(void)
         g_scenario.avg_members /= g_scenario.num_teams;
     if (g_scenario.avg_members < 1)
         g_scenario.avg_members = 1;
-    for (team = 0; team < 5; ++team)
-        if (*(int *)TEAM_FIELD(team0_members, team) == 0)
+    for (team = 0; team < team_end(); ++team)
+        if (team_in_play(team) && *(int *)TEAM_FIELD(team0_members, team) == 0)
             sr_createevent_updatedoor(team, 1);
     if (g_scenario.num_teams == 0 || g_game_world.clock >= 0x38dab1)
         return;
@@ -245,6 +247,12 @@ void createscenario_world(void)
         int n = g_scenario.num_teams;
         int list[64], mode = 1, acquisition = 1, i;
         memcpy(list, g_scenario.teams, n * sizeof(int));
+#ifdef SR_OVERROSA_TABLES
+        if (mission_mods_change_draw()) {
+            n = mission_mods_draw(g_scenario.teams, n, g_game_world.clock % 0x34bc0 == 0 || sr_game.gametype == 3);
+            acquisition = 0;
+        } else
+#endif
         if (g_game_world.clock % 0x34bc0 == 0 || sr_game.gametype == 3) {
             int limit;
             if (g_scenario.num_teams > 1 && (os_rand() & 7) < 5) {

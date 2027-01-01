@@ -1,0 +1,55 @@
+# The phones and the poker chips of examples/pocket-items in the Demo.
+# The captures help_* show the lines of F1.
+# The captures phone_* show the number of an idle phone, the dial and the four digits. The captures chips_* show how the pieces of a stack move.
+# Turn the mod on, and run:
+#   copy the folder examples/pocket-items to work/pocket_files/overrosa/mods/demo.pocket
+#   write the line demo.pocket in work/pocket_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/pocket_items.txt --game work/orig_game --files work/pocket_files
+
+click Demo
+wait 60
+teleport 6 0 0
+wait 40
+look 90 0
+give demo.pocket:burner_phone 0
+wait 60
+shot phone_own_number
+freecam 90 1.2 0.2
+wait 5
+shot phone_hand
+view first
+give demo.pocket:office_phone 0
+wait 60
+shot phone_fixed_number
+keys fire 4
+wait 30
+shot phone_dial
+keys 1 4
+wait 20
+keys 1 4
+wait 20
+shot phone_digits
+give demo.pocket:poker_chip 0
+give demo.pocket:poker_chip 1
+wait 60
+shot chips_one_each
+keys shift+r 6
+wait 60
+shot chips_two
+give demo.pocket:poker_chip 1
+wait 30
+keys shift+r 6
+wait 60
+shot chips_three
+help on
+wait 10
+shot help_chips_split
+help off
+keys r 4
+wait 60
+shot chips_split
+help on
+wait 10
+shot help_chips_both
+help off
+leave

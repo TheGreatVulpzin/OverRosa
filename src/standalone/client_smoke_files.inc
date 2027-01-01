@@ -846,12 +846,12 @@ static void bad_wavs(void)
     bad_check("wav-ok-16", 1, wav_accepts(44100, 0x8010, 1, 88200));
     bad_check("wav-ok-8", 1, wav_accepts(11025, 8, 1, 11025));
     bad_check("wav-ok-s8", 1, wav_accepts(11025, 0x8008, 1, 11025));
-    bad_check("wav-ok-30s", 1, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 30u));
-    bad_check("wav-over-30s", 0, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 30u + 2u));
+    bad_check("wav-ok-hour", 1, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 3600u));
+    bad_check("wav-over-hour", 0, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 3600u + 2u));
     bad_check("wav-huge", 0, wav_accepts(44100, 0x8010, 1, 0xffffffffu));
     bad_check("wav-empty", 0, wav_accepts(44100, 0x8010, 1, 0));
     bad_check("wav-one-byte-16", 0, wav_accepts(44100, 0x8010, 1, 1));
-    bad_check("wav-stereo", 0, wav_accepts(44100, 0x8010, 2, 1000));
+    bad_check("wav-stereo", 1, wav_accepts(44100, 0x8010, 2, 1000));
     bad_check("wav-no-channels", 0, wav_accepts(44100, 0x8010, 0, 1000));
     bad_check("wav-many-channels", 0, wav_accepts(44100, 0x8010, 255, 1000));
     bad_check("wav-float", 0, wav_accepts(44100, 0x8120, 1, 1000));

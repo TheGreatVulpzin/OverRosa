@@ -49,7 +49,7 @@ static void test_records(void)
     int n, added;
     static const char manual[] = "[m]\ntype=body\nmodel=m\nhit_mode=manual\nhit0=0.4\nhit14=0.05\n";
 
-    added = parse("[ds]\ntype=body\nmodel=ds\ndefault=yes\nfirst_person=arms,legs\nhands=fit\nshoulder=0.5\n", r, 4, issues, &n);
+    added = parse("[ds]\ntype=body\nmodel=ds\ndefault=true\nfirst_person=arms,legs\nhands=fit\nshoulder=0.5\n", r, 4, issues, &n);
     check("a good record", added == 1 && n == 0 && !strcmp(r[0].model, "ds") && !strcmp(r[0].name, "ds"));
     check("the default body", r[0].is_default == 1);
     check("the words and numbers", !strcmp(r[0].first_person, "arms,legs") && !strcmp(r[0].hands, "fit") && r[0].shoulder == 0.5f);
@@ -78,7 +78,7 @@ static void test_records(void)
     check("a scale over 2", bad("[x]\ntype=body\nmodel=a\nscale=2.1\n"));
     check("a scale under 0.5", bad("[x]\ntype=body\nmodel=a\nscale=0.4\n"));
     check("default with another word", bad("[x]\ntype=body\nmodel=a\ndefault=maybe\n"));
-    check("default twice", bad("[x]\ntype=body\nmodel=a\ndefault=no\ndefault=yes\n"));
+    check("default twice", bad("[x]\ntype=body\nmodel=a\ndefault=false\ndefault=true\n"));
     check("the key unworn is gone", bad("[x]\ntype=body\nmodel=a\nunworn=3\n"));
     check("an unknown word", bad("[x]\ntype=body\nmodel=a\nfirst_person=eyes\n"));
     check("a long list of words", bad("[x]\ntype=body\nmodel=a\nfirst_person=arms,arms,arms,arms,arms,arms,arms,arms\n"));
@@ -205,8 +205,8 @@ static void test_catalog(void)
 {
     static BodyCatalog catalog;
     ModSource sources[2];
-    static const char file[] = "[hero]\ntype=body\nmodel=ds\ndefault=yes\n\n[car]\ntype=vehicle\nparent=overrosa:turbo\n\n[it]\ntype=item\nmass=1\nsize=1,1,1\n";
-    static const char second[] = "[other]\ntype=body\nmodel=wolf\ndefault=yes\n";
+    static const char file[] = "[hero]\ntype=body\nmodel=ds\ndefault=true\n\n[car]\ntype=vehicle\nparent=overrosa:turbo\n\n[it]\ntype=item\nmass=1\nsize=1,1,1\n";
+    static const char second[] = "[other]\ntype=body\nmodel=wolf\ndefault=true\n";
 
     memset(sources, 0, sizeof sources);
     strcpy(sources[0].mod, "m1");
@@ -242,7 +242,7 @@ static void test_kinds(void)
     int n;
     static BodyCatalog catalog;
     ModSource sources[1];
-    static const char mixed[] = "[h1]\ntype=body\nmodel=a\n\n[i1]\ntype=body\nmodel=b\napplies_to=item\n\n[h2]\ntype=body\nmodel=c\napplies_to=human\ndefault=yes\n\n[o1]\ntype=body\nmodel=d\napplies_to=prop\n";
+    static const char mixed[] = "[h1]\ntype=body\nmodel=a\n\n[i1]\ntype=body\nmodel=b\napplies_to=item\n\n[h2]\ntype=body\nmodel=c\napplies_to=human\ndefault=true\n\n[o1]\ntype=body\nmodel=d\napplies_to=prop\n";
     static char many[2048];
     int k;
 

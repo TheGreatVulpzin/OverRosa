@@ -6,6 +6,12 @@
 #include "input/bindings.h"
 #include "render/text.h"
 #include "gun_rules.h"
+#include "item_containers.h"
+#include "item_parts.h"
+#include "props.h"
+#include "render/container_list.h"
+#include "render/pages.h"
+#include "render/status_view.h"
 #include "options.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
@@ -16,6 +22,7 @@
 enum {
     HELP_X = 16,
     HELP_FIRST_Y = 64,
+    HELP_STATUS_Y = 88,
     HELP_SECOND_Y = 112,
     HELP_LINE = 24,
     HELP_SIZE = 24,
@@ -111,9 +118,91 @@ static float gun_lines(const Human *body, const Player *player, float y)
     return y;
 }
 
+/* The number over the type of the item in a hand: the pieces of a stack, or the slots of a container. */
+static int hand_state(int player, int hand)
+{
+    return (int)((unsigned)sr_players[player].hud_inventory[hand].items[0] >> HUD_STATE_SHIFT);
+}
+
+/* The lines for money in the right hand, when a piece can move. */
+static void money_lines(int player, const Human *body, float y)
+{
+    const int type = sr_items[body->inventory[0].items[0]].type, most = item_money_most(type);
+    const int left = body->inventory[1].count > 0, same = left && sr_items[body->inventory[1].items[0]].type == type;
+
+    if (same ? hand_state(player, 1) < most : !left && hand_state(player, 0) > 1) {
+        help_line("Press /s to move one to left hand", y, binding_name(ACTION_RELOAD));
+        y = (float)(y + HELP_LINE);
+    }
+    if (same && hand_state(player, 0) < most)
+        help_line("Press /s+/s to move all to right hand", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
+}
+
+/* The line for a key in one hand and the container that it opens in the other one. The result is the next row. */
+static float key_line(int player, const Human *body, float y)
+{
+    int hand;
+
+    if (body->inventory[0].count < 1 || body->inventory[1].count < 1)
+        return y;
+    for (hand = 0; hand < 2; hand++) {
+        const int locked = hand_state(player, hand ^ 1) == CONTAINER_HUD_LOCKED;
+
+        if (!item_key_fits(sr_items[body->inventory[hand].items[0]].type, sr_items[body->inventory[hand ^ 1].items[0]].type))
+            continue;
+        if (hand == 0)
+            help_line(locked ? "/s to unlock container" : "/s to lock container", y, binding_name(ACTION_FIRE));
+        else
+            help_line(locked ? "/s+/s to unlock container" : "/s+/s to lock container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_FIRE));
+        return (float)(y + HELP_LINE);
+    }
+    return y;
+}
+
+/* The lines for the open chest that the human looks at. The result is the next row. */
+static float chest_lines(int player, const Human *body, float y)
+{
+    const int object = prop_looked_at(body);
+
+    if (object == -1 || !prop_storage_is_reachable(object))
+        return y;
+    if (body->inventory[0].count > 0) {
+        help_line("Press /s to load item into container", y, binding_name(ACTION_RELOAD));
+        return (float)(y + HELP_LINE);
+    }
+    if (container_list_shown(player) == -1)
+        return y;
+    help_line("Use mouse wheel to select item", y);
+    help_line("Press /s to unload selected item from container", (float)(y + HELP_LINE), binding_name(ACTION_RELOAD));
+    return (float)(y + 2.0 * HELP_LINE);
+}
+
+/* The lines for a container of a mod in the right hand. A locked one has none. */
+static void container_lines(int player, const Human *body, float y)
+{
+    const int item = body->inventory[0].items[0];
+
+    if (hand_state(player, 0) == CONTAINER_HUD_LOCKED)
+        return;
+    if (item_container_has_lid(sr_items[item].type)) {
+        if (!item_container_is_open(&sr_items[item])) {
+            help_line("/s to open container", y, binding_name(ACTION_FIRE));
+            return;
+        }
+        help_line("/s to close container", y, binding_name(ACTION_FIRE));
+        y = (float)(y + HELP_LINE);
+    }
+    if (body->inventory[1].count > 0)
+        help_line("Press /s+/s to load item into container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
+    else if (container_list_shown(player) != -1) {
+        help_line("Use mouse wheel to select item", y);
+        help_line("Press /s to unload selected item from container", (float)(y + HELP_LINE), binding_name(ACTION_RELOAD));
+    }
+}
+
 /* Draw the help lines for the viewed player. The first line always shows. The other lines
  * depend on the hands of the viewed human: a gun in the right hand and a magazine in the left
- * hand, or a briefcase. */
+ * hand, a briefcase, or a container of a mod. */
 void __cdecl drawhelp(void)
 {
     int player = g_view_player;
@@ -125,20 +214,35 @@ void __cdecl drawhelp(void)
         return;
     human = sr_players[player].human_id;
     help_line(HELP_HINT, (float)HELP_FIRST_Y);
+    if (status_view_count() > 0)
+        help_line("Press /s to toggle status effects", (float)HELP_STATUS_Y, binding_name(ACTION_STATUSES));
     y = (float)HELP_SECOND_Y;
+    if (pages_open()) {
+        help_line("Press /s///s to change page", y, binding_name(ACTION_PREVIOUS_PAGE), binding_name(ACTION_NEXT_PAGE));
+        y = (float)(y + HELP_LINE);
+    }
     if (human == NO_HUMAN)
         return;
     body = &sr_humans[human];
+    y = chest_lines(player, body, y);
     if (0 < body->inventory[1].count && item_is_gun(body->inventory[1].items[0])) {
         help_line("Press /s to swap your weapon to your right hand", y, binding_name(ACTION_SWAP));
-        y = 136.0f;
+        y = (float)(y + HELP_LINE);
     }
+    y = key_line(player, body, y);
     if (0 < body->inventory[0].count) {
         int right_item = body->inventory[0].items[0];
         int right_type = sr_items[right_item].type;
 
         if (item_is_gun(right_item))
             y = gun_lines(body, &sr_players[player], y);
+        else if (item_is_container(right_type)) {
+            container_lines(player, body, y);
+            return;
+        } else if (item_is_money(right_type)) {
+            money_lines(player, body, y);
+            return;
+        }
         if (right_type == ITEM_BRIEFCASE) {
             help_line("/s to open briefcase", y, binding_name(ACTION_FIRE));
             y = (float)(y + HELP_LINE);

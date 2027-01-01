@@ -1,0 +1,6 @@
+The file of this mod that another person made. It is mono, has no lowest tones, and its end goes into its start with no click.
+
+Sounds:
+    sound/siren.wav   "police siren" by vlammenos, CC0 1.0. https://freesound.org/s/52906/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

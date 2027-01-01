@@ -1,4 +1,4 @@
-/* The parts of a block of version 3 (slice S5b, step 3 of docs/modular.md): the models of the registry that stand in the mesh of
+/* The parts of a block of version 1002 (slice S5b, step 3 of docs/modular.md): the models of the registry that stand in the mesh of
  * a block. The server and the client run the same code, so the collision and the drawing agree. */
 #ifndef SR_BLOCK_PARTS_H
 #define SR_BLOCK_PARTS_H

@@ -22,5 +22,7 @@ void building_setupfloorplannewer(void);
 void building_rotatefloorplan(void);
 int building_buildfloorplan(uint32_t area, int x, int y, int z,
                            int size_x, int size_z, int floors, int type);
+/* The same, for a building that is the base of a team, or of no team (-1). */
+int building_buildteamfloorplan(uint32_t area, int x, int y, int z, int size_x, int size_z, int floors, int type, int team);
 
 #endif

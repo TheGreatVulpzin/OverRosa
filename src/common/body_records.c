@@ -141,7 +141,7 @@ static const char *const applies_words[] = {"human", "item", "prop", NULL};
 static const ModKey own[] = {
     {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_NEEDED | MOD_KEY_OWN, .help = "The name of the body files: model/<name>_0.csm and the next parts"},
     {"applies_to", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(entity), .words = applies_words, .standard = "human", .help = "What the body is for"},
-    {"default", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(is_default), .help = "Each human that gets no other body has this one"},
+    {"default", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(is_default), .help = "Each human that gets no other body has this one"},
     {"group.<name>", MOD_KEY_CUSTOM, .expected = "variants as name:part+part or none", .read = read_group, .help = "A group of parts with its variants"},
     {"hit_mode", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(hit_mode), .words = hit_mode_words, .standard = "base", .help = "Where the hit spheres come from"},
     {"hit<n>", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(hit), .min = BODY_HIT_MIN, .max = BODY_HIT_MAX, .expected = "a length from 0.05m to 0.75m",
@@ -191,7 +191,7 @@ static int review(const void *records, int count, const void *record, char *why,
 
     for (i = 0; body->is_default && i < count; i++)
         if (all[i].entity == body->entity && all[i].is_default) {
-            snprintf(why, why_size, "default: body \"%s\" already has default=yes, ignoring this one", all[i].name);
+            snprintf(why, why_size, "default: body \"%s\" already has default=true, ignoring this one", all[i].name);
             return 1;
         }
     return 0;

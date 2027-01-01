@@ -1,4 +1,4 @@
-/* The chunks of a building file of version 11 (slice S5b of docs/modular.md): the role (a shop and its label), the named
+/* The chunks of a building file of version 1010 (slice S5b of docs/modular.md): the role (a shop and its label), the named
  * points and the meta pairs. The layout is in docs/modular.md. The code works on memory only and needs no game file. */
 #ifndef SR_BUILDING_CHUNKS_H
 #define SR_BUILDING_CHUNKS_H
@@ -9,7 +9,10 @@
 #include "chunk_file.h"
 #include "content_limits.h"
 
-#define BUILDING_FILE_VERSION_CHUNKS 11
+/* A file with chunks has the version of its body plus this number. The numbers after 6, 10 and 2 belong to the newer versions of Sub Rosa. */
+#define MAP_CHUNKS_VERSION 1000
+#define BUILDING_FILE_VERSION_CHUNKS (MAP_CHUNKS_VERSION + 10)
+#define BUILDING_TRAILER_MAX CONTENT_MAP_TRAILER_BYTES
 #define BUILDING_ROLE_KIND_FIRST 9
 #define BUILDING_ROLE_KIND_LAST 15
 #define BUILDING_ROLE_MAX_ROWS 16
@@ -52,7 +55,14 @@ typedef struct BuildingChunks {
     char issues[BUILDING_CHUNK_ISSUES][96];
 } BuildingChunks;
 
-/* Read the trailer that follows the body of a file of version 11. A framing error (a length past the end, a tag twice)
+/* What the game does with a building file by its name. The number of the team whose base it is (0 to 4), or -1. */
+int building_file_team(const char *name);
+/* The kind of a building with no role (BuildingRole.kind). BUILDING_ROLE_KIND_FIRST: only walls. */
+int building_file_kind(const char *name);
+/* The plain word of a kind, such as "guns", or "". The locations of the game name their buildings with it (game_records.c). */
+const char *building_kind_word(int kind);
+
+/* Read the trailer that follows the body of a file of version 1010. A framing error (a length past the end, a tag twice)
  * refuses the whole trailer. A bad value refuses that chunk only. Every refusal is an issue. Return the number of issues. */
 int building_chunks_read(const uint8_t *trailer, size_t size, BuildingChunks *out);
 

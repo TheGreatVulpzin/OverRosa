@@ -92,12 +92,13 @@ static void menu_input(void)
     checkmenuitems();
 }
 
-/* Draw the items and the mouse cursor, and show the frame. */
+/* Draw the items and the mouse cursor, show the frame, and go on with the sounds: the music plays in each menu. */
 static void menu_show(int cursor)
 {
     drawmenuitems();
     drawmousecursor(cl_data_input_mouse.x, cl_data_input_mouse.y, cursor, 1.0f, 1.0f, 1.0f, 1.0f);
     SDL_GL_SwapWindow(cl_data_audio_window);
+    soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
 }
 
 /* The menu loops end when the back item is pressed or the window closes. */
@@ -538,7 +539,7 @@ static void options_items(int *fullscreen, int *page, int *mode, int *open_keys)
     /* The address of the master server. Empty: the game asks the web page of the master server. */
     createmenubutton("Master Server IP", 512.0f, 400.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TEXT, sr_master_override, MASTER_OVERRIDE_SIZE - 1);
-    createmenubutton("Key Bindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("Keybindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_CHOICE, open_keys, 1);
     /* The angle from side to side in degrees. It counts at once. */
     createmenubutton("Field of View", 320.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -1508,7 +1509,6 @@ void __cdecl mainmenu(void)
         clear_menu_screen(GL_CLEAR_BITS);
         if (sr_data_debugit != 0)
             main_scene();
-        soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
         getaudioinput(0);
         setuptextdisplay();
         drawtext("OverRosa", 512.0f, 160.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);

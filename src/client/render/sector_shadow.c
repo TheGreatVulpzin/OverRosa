@@ -58,6 +58,11 @@ void sector_shadow_invalidate(void)
     g_generation++;
 }
 
+unsigned sector_shadow_generation(void)
+{
+    return g_generation;
+}
+
 int sector_shadow_rebuilt(void)
 {
     return g_rebuilt;

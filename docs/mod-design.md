@@ -64,21 +64,21 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 | Operator | `tags+=rifle`, `tags-=pistol`, `price*=0.5` | Add, take away, multiply |
 | Empty value | `fire_effect=none` | No effect, no shop, no list. A key that is not there has the default |
 | Option | `price=$rifle_price`, `damage*=$scale` | The value of an option of the mod. It works in each key that takes one value |
-| Unit | `10s`, `350ms`, `30min`, `1h`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
+| Unit | `10s`, `350ms`, `30min`, `1h`, `3d`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
 | Random | `0.9..1.1` | In effects and sounds, and in a few keys that say so (the reward of a mission) |
-| Yes or no | `yes`, `no` | One form for all types |
+| On or off | `true`, `false` | One form for all types |
 
 Rules that hold for every type:
 
-- `parent=<name>` copies a record of the same type. `template=yes` makes a template that is not a thing. At most 4 levels.
+- `parent=<name>` copies a record of the same type. `template=true` makes a template that is not a thing. At most 4 levels.
 - A copy does not take `title`, `price`, `shop` and `template` from its parent.
 - An item, a bullet and a vehicle of the game are records too, with all their values. A record can start from one (`parent=overrosa:ak47`), and a patch can change one (`patch=overrosa:ak47`). A copy takes the values and the look. It does not take what the code of the game ties to the type, such as the healing of the bandage or the call of the phone. Steps 3 to 5 make these things parts.
 - A thing of the game cannot go away. `shop=none` takes it out of the shops.
 - `tags=` puts a record in groups. `fits_in=#overrosa:rifle` accepts each gun with that tag, also a gun of a later mod.
 - A name with no prefix is a thing of the same mod. A thing of the game always has `overrosa:`, and a thing of another mod always has the id of that mod. So a new name in the game never changes an old mod.
 - A list with commas keeps its order, and so do the entries of a menu or a shop.
-- A patch can change a thing of its own mod. So a row that needs another mod is a patch with `if_mod=`.
-- `if_mod=`, `if_not_mod=` and `if_option=` turn a section on or off.
+- A patch can change a thing of its own mod. So a row that needs another mod is a patch with `if=mod.<id>`.
+- `if=` turns a section on or off: `if=option.in_shop`, `if=mod.demo.guns`. A `!` in front turns it around, so two sections with `if=option.big` and `if=!option.big` are an "if" and an "else". A map is a mod too, so `if=!mod.my.map` keeps a section away from that map. `if` counts once, when the server loads the mods, and `condition` counts during the game.
 - A key that starts with `x.` belongs to the scripts of the mod. The engine only carries it.
 - Two mods can change different keys of one thing. The final number is the last `=`, then all `*=`, then all `+=` and `-=`. Two `=` on one key are a conflict: the later mod wins, and the log names both mods.
 - A child takes the values of its parent with the patches of the parent. A patch of a tag that holds both counts one time.
@@ -89,7 +89,7 @@ Rules that hold for every type:
 
 ### Conditions
 
-One form serves `condition=`, `win_condition=`, `lose_condition=`, `end_condition=` and `if_option=`.
+One form serves `condition=`, `win_condition=`, `lose_condition=`, `end_condition=` and `if=`.
 
 | Form | Meaning |
 | --- | --- |
@@ -124,10 +124,10 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `location`, `destination` | The place of a thing, and the place where a teleport ends |
 | `point.<name>` | Makes a named point on a thing: `point.muzzle=0, 0.04, -0.52` |
 | `attach_point` | The named point, or the place, where an effect, a light or a part goes |
-| `sound_volume`, `sound_pitch`, `sound_pitch_spread` | The sound of an effect |
-| `relative_to` | Where the height of a position starts |
+| `sound_volume`, `sound_pitch` | The sound of an effect |
+| `position` | A place. Two numbers are on the ground, and three numbers have a height |
 | `heading` | The direction that a thing faces |
-| `triggered_by` | Who starts the events of a zone |
+| `triggered_by` | Who starts the events of a location |
 | `show_on` | Where a page shows: the screen, the world or a prop |
 | `sub_effects` | More effects that start with this effect |
 | `lifetime` | How long a bullet or a part of an effect stays |
@@ -138,13 +138,14 @@ The code reads these names for the parts that are built. [mod-keys-built.md](mod
 
 ## 3. `mod.ini`
 
-New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`, `unsafe_limits`. The names and limits are the ones of SubVulpes where it has them.
+New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`, `library`, `unsafe_limits`. The names and limits are the ones of SubVulpes where it has them.
 
 - `requires` gives the load order and the minimum version. `after` gives the order only. The form is the one of `plugin.ini` in SubVulpes: `requires=demo.guns 1.2, demo.lib`.
 - The rules of an id, of a version and of the comparison of two versions are the ones of SubVulpes. An id or a version that the Workshop refuses gives a warning.
 - An option has the types and the limits of a setting of a SubVulpes plugin (`bool` is `flag`, `number` is `float`), so the panel of a server can show both in one list.
 - The host never writes to the folder of a mod. It works out the records in memory, because a mod, a plugin and a bundle of the Workshop have a hash for each file.
-- `unsafe_limits=yes` takes the limits of play away, for a joke mod. The owner of the server must agree with `allow_unsafe_limits=yes`. `docs/mod-keys.md` (section 1) has the rules.
+- `library=true` is for a mod that only helps other mods. It loads when another mod needs it (`docs/pack.md`, A library).
+- `unsafe_limits=true` takes the limits of play away, for a joke mod. The owner of the server must agree with `allow_unsafe_limits=true`. `docs/mod-keys.md` (section 1) has the rules.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
 - `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
 - The owner of a server sets the values in `overrosa/mod_options.ini`, outside the folder of the mod: a section `[<mod id>]` with one `<option>=<value>` on each line. A server with its own store gives the same list in `HostConfig.mod_options`. A wrong value is a warning, and the option keeps its default. A new value counts from the next start of the server.
@@ -168,9 +169,9 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `item` | Built | The parts of section 5, `hold_type`, `pocket`, `save`, `icon`, more than one attachment |
+| `item` | Built | The parts of section 5, `hold_type`, `pocket`, `keep_on_round_end`, `icon`, more than one attachment |
 | `vehicle` | Built | Gears, torque, steering, brakes, grip, springs, health, seats with roles, `drive.kind=helicopter`, colors, `camera` |
-| `prop` | A custom body today | A thing with no engine: the body, `static`, `health`, and every part |
+| `prop` | Built, with the parts `door.` and `container.` | The other parts, a material, the physics keys, `keep_on_round_end` |
 | `body` | Built | Speed, jump, health and damage of each body part, looks for sale |
 | `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, `lifetime`, model, trail. A rocket or a nail is a slow bullet with a model |
 | `joint` | New | A rope, a hinge or a weld between two points. It serves a tow truck and a grapple |
@@ -180,7 +181,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 | Type | State | Contents |
 | --- | --- | --- |
 | `action` | New | `action=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, message, freeze, attach, detach, trigger, set_state, set_value, event. Section 5 has the rules. Also `cooldown`, `title`, `price`, `consume`, `target`, `condition`, `next`, `effect` |
-| `value` | New | A number, a text or a yes/no that the mod keeps: a fare, a wave, a score |
+| `value` | New | A number, a text or true/false that the mod keeps: a fare, a wave, a score |
 
 `action=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
 
@@ -188,24 +189,25 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `random_effects`, `condition`, `map.<key>`, `stop_effect` |
+| `effect` | Built, with ranges, values over the life, shapes, frames, collision, trails, `shading`, `outline`, `soft_edge` and `random_effects` | Light, `loop`, `stop_effect`, `condition`, `map.<key>` |
 | `sound` | New | More than one file, `min_distance`, `max_distance`, `max_instances`, category (world, voice, music, ui), long sounds |
 | `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `step_effect`, `hit_effect`, `skid_effect` |
 | `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |
-| `sky`, `weather` | New | Sun, fog, colors, rain or snow, the change of friction |
+| `sky` | Built: the date, the place on the Earth, the moon and the light of the night. Not the fog and the colors | The same |
+| `weather` | New | Rain or snow, the change of friction |
 | `animation` | New | A clip or a pose on a human, an item or a prop, with a mask and marks |
 
 ### The map
 
-The record names a thing of the map by its file and place, for example `overrosa:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
+A record of a mod and a record in the file of a map, a building or a block have the same keys (S5b of `modular.md`). The record names a thing of the map by its file and place, for example `overrosa:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
 
 | Type | Contents | Vanilla |
 | --- | --- | --- |
-| `building` | File, cell, turn, role, team | No |
 | `street`, `crossing`, `tiles` | Roads, lights and the ground pieces | No |
-| `place` | A parked car, a prop, an item, an npc (`entity=`) | By the object |
-| `spawn` | A named place for a team, a vehicle, an item or a script | Yes |
-| `zone` | A box or a column: safe, heal, no weapons, a `fluid`, script. `enter_effect`, `enter_action`, `leave_effect`, `leave_action` | Yes |
+| `placement` | Built, but not the npc. A parked car, a prop, an item, an npc (`entity=`) | By the object |
+| `light` | Built. A light with no thing | No |
+| `spawn_point` | Built, but not the team. A named place for a player, a team, a vehicle, an item or a script | Yes |
+| `location` | Built, but not the `fluid`. A place with a name. Its rules: a status, no weapons, `enter_effect`, `enter_action`, `leave_effect`, `leave_action`. Its building: a new one, another one in the same place, or none | Yes, but not with a building |
 | `traffic` | The number of cars and the weight of each type | Yes |
 | `track` | The rails and the stops | No |
 | `terrain` | Reserved for hills, see section 8 | No |
@@ -218,7 +220,7 @@ The record names a thing of the map by its file and place, for example `overrosa
 | `rules` | Times, taxes, limits, respawn, damage scales, gravity, ranges of chat and voice | By the key |
 | `mode` | A game mode: teams, score, `win_condition`, `lose_condition`, next map, which native parts run | Yes |
 | `team` | Name, color, logo, base, phone, start gear | In part |
-| `mission` | Kind, reward, chance, text, guards | In part |
+| `mission` | Objectives, reward, chance, text, guards | In part |
 | `loadout` | A list of gear for a spawn, a team or a bot | Yes |
 | `npc` | Body, gear, health, sight, accuracy, mood, `dialog`, team, `behavior` (stay, follow, chase, guard, patrol) | Yes, with base looks |
 
@@ -231,7 +233,7 @@ A vanilla client ignores these types.
 | `menu` | Title, rows, prices, fields, pages. The answer is an action or a request to a script |
 | `hud` | Text, bar, picture, ring, compass, crosshair, map. `hide=` takes a part of the base HUD away |
 | `page` | Pictures and tables: a scoreboard, a newspaper, a sign in the world |
-| `input` | A new key in Key Bindings. Keys: `key`, `mode` (press or hold), `condition`, `press_action`, `release_action`. The server gets the press with no script |
+| `input` | Built. A new key in the tab Mods of Keybindings. Keys: `title`, `key`, `condition`, `press_action`, `release_action`, `press_effect`, `release_effect`. The server gets the press with no script |
 | `camera` | First person, third person, fixed, zoom |
 | `channel`, `voice` | Who hears a text or a voice, colors, filters (radio, phone) |
 | `font` | Letters of a mod |
@@ -244,14 +246,14 @@ A vanilla client ignores these types.
 | `mount.<name>.` | A place that accepts a magazine, a sight or a silencer (`mount.sight.accepts`) | The magazine rule |
 | `attachment.` | What an attachment changes on its gun: `attachment.gun.zoom=8`, `attachment.fire_effect=quiet_shot` | Nothing, new |
 | `container.` | Slots, what it accepts, the lock | Briefcase |
-| `phone.` | Number, ring, range | Phone |
-| `key.` | What it opens | Key |
-| `money.` | Value and stack | Cash, bills |
-| `door.` | Hinge, angle, spring, lock, owner | Door |
+| `phone.` | Number | Phone |
+| `key.` | What it unlocks | Key |
+| `money.` | Value and stack | Cash |
+| `door.` | Hinge, angle, direction, speed, spring, lock | Nothing. The item Door stays as it is |
 | `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
 | `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
 | `light.<name>.` | `attach_point`, color, range, when it is on | Nothing, new |
-| `loop.<name>=` | A sound or an effect that runs while a state is true: engine, siren, fire | The engine sound by type |
+| `loop.<state>=` | The sounds (later also effects) that go on while a state is true: engine, siren, fire | The engine sound by type |
 | `part.<name>.` | A model on a point or a bone: a hat, a scope, a rotor | Nothing, new |
 | `clip.<state>=` | An animation for a state | The one clip `idle` |
 | `point.<name>=` | A named place | Built for items |
@@ -305,32 +307,67 @@ next=heal_me
 - `cancel_events` stops the wait, and `next` does not run.
 - `end_condition=<condition>` waits for a condition in place of a time. With both, the first one ends the wait.
 - In a wait, `target` has no use. The action in `next` finds its own target when the wait ends.
-- The wait belongs to self. A grenade keeps its fuse when it flies, falls or goes to a pocket. The wait ends with the thing.
+- The wait belongs to self. A grenade keeps its fuse when it flies, falls or goes to a pocket. The wait ends with the thing. The one exception is `destroy_action`: its wait goes on at the last place of the thing, so a second blast can come later.
 - One thing runs the same wait only one time. A second press does not start a second fuse.
 - A looped `effect` of a wait ends with the wait.
 
 ### An item with no use left
 
-`ammo=3` gives an item three uses, and `consume=yes` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=yes` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
+`ammo=3` gives an item three uses, and `consume=true` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=true` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
 
-### A change of a player for some time (planned)
+### A status: a change of a player for some time
 
-Poison and a slow heal work with `repeat_count`. A slower walk, fire, adrenaline and their icon on the screen need `type=status`: a record with a time, the scale of the walk, the damage each second and a picture. An action gives it and takes it away. It changes the walk and the body, so it gets its own design with the study of other games, after part 5 of step 3 (owner, 2026-12-26).
+```ini
+[poison]
+type=status
+title=Poisoned
+icon=poison
+duration=20s
+walk_scale=0.7
+tick_delay=2s
+tick_action=poison_damage
+
+[bite]
+type=action
+action=add_status
+status=poison
+target=other
+
+[cure]
+type=action
+action=remove_status
+status=poison
+```
+
+- The player sees a row of pictures at the bottom left, above the health. The status that ends first is at the front, and it blinks in the last 5 seconds. The row has up to 8 pictures and then the number of the others, such as `+5`. The key `J` opens a list with the names and the times (`45s`, `5m 20s`, `2h 10m`, `3d 4h`). A page has 64 statuses. With more, `Page Up` and `Page Down` turn the page.
+- A status with no `duration` shows `∞` in place of the time, and it stays until an action takes it away.
+- A status has no key for damage. The events `start`, `tick` and `end` run an action. In that action the user, `self` and `other` are the player that has the status. So `action=damage` with no `target` hurts that player.
+- `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round, or a body that goes away, takes a status with no event.
+- `stacking` says what a second dose does. `duration` in `action=add_status` counts in place of the time of the status, so one status has a weak and a strong dose.
+- `condition=!status.poison` asks for a status. So an immunity is a status with no effect, and a condition in the action that gives the poison.
+- Two statuses multiply their scales. A burn with `walk_scale=0.5` and a poison with `walk_scale=0.5` give a quarter of the speed.
+- `keep_on_death=true` keeps the status for the next body of the player, and its time goes on.
+- `keep_on_round_end=true` takes the status to the next round. The time stops until the player has a new body.
+- A player that leaves the game leaves the body in the world, with its statuses, for one minute. A player that comes back in that time has the same body, so every status is still there. `keep_on_disconnect=true` is for a player that comes back when the body is gone. The status then waits for the account, and its time stops.
+- Each key is for one cause. A status that must stay when a player leaves, and the round ends in that time, needs `keep_on_disconnect` and `keep_on_round_end`. A body that dies while its player is away needs `keep_on_death` too. A restart of the server ends every status.
+- A status is for a player. A burning car or a wet item is a state, not a status. The strength of a status and a change of the aim can come later.
 
 ### The states of a thing
 
-A state is a name that is on or off: `engine`, `open`, `locked`, `burning`, or one of the mod, such as `siren`. One action writes it, and the parts read it.
+A state is a name that is on or off: `engine`, `open`, `locked`, `brake`, or one of the mod, such as `siren`. One action writes it, and the sounds, the effects, the lights and the parts read it. Built on 2026-12-31 (`mod_states.c`, `entity_states.c`, `thing_looks.c`), with the example `examples/lights`.
 
 ```ini
 [police_car]
 type=vehicle
 parent=overrosa:beamer
+state.siren=off
 loop.siren=siren_sound
-light.red.condition=siren
+light.red.condition=state.siren
 
 [siren_key]
 type=input
-key=N
+title=Toggle Siren
+key=H
 condition=driver
 press_action=switch_siren
 
@@ -352,26 +389,44 @@ kind=number
 scope=player
 default=0
 visible_to=player
-save=no
+save=none
 ```
 
 | Key | Values |
 | --- | --- |
 | `scope` | `player`, `team`, `mode` or `server`: who has a value of its own |
 | `visible_to` | `none`, `player`, `team` or `all`: which clients get it |
-| `save` | `no`, `round`, `account` or `server`: how long it stays |
+| `save` | `none`, `round`, `account` or `server`: how long it stays |
 
 - An action changes it: `action=set_value` with `value.fare=0` or `value.fare+=5`.
 - The keys `location`, `destination`, `price` and `amount` of an action can read one: `destination={value.last_gate}`. The server checks it.
 - A condition reads `value.fare`. A text of a HUD, a menu or a page reads `{value.fare}`, and also `{option.<name>}` and `{player.name}`.
 - For the scripts it is `mod.state.<name>` (`modular.md`, section 8, point 4). So the data and the scripts share one store and one packet.
 
+### Containers
+
+- `container.slots=6` makes a bag of an item. The load key puts the item of the other hand in it. The screen lists what is in the open container of the right hand: the mouse wheel selects an item, and the load key takes it to the empty left hand. With the key for the other hand, the load key takes the last item out. The text under the name shows the used slots (`+3/6`) or `+locked`.
+- The common rules have a key of their own: `accepts`, `rejects`, `max_mass` and `max_item_length`. `container.condition` does each other case: `container.condition=other.empty` takes only empty magazines, and `other.mass<2kg, user.on_foot` has two rules.
+- A container can hold a container. At most four sit one in the other, and none goes into itself. `container.nesting=empty` lets a bag go into another bag only when it is empty.
+- `container.requires_open=true` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=true` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
+- `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So an item with `use_action` can open a container with no key, such as a lock pick.
+- The event `locked` starts when a player tries to open a locked container, or to put an item in it: `locked_effect` is the sound of the handle.
+- The events `store` and `retrieve` belong to the container and to the item. When the container goes away, its items fall to the ground.
+- The briefcase of the game keeps its own rules.
+
+### Phones, keys and money
+
+- `phone.number=4821` makes a phone of an item. With 0 each phone gets a number of its own, and the player reads it on the screen while the phone is idle. A phone of a mod and a phone of the game call each other. The numbers with four equal digits belong to the teams, so no phone gets one of them by itself. The event `ring` starts for each ring of a phone that someone calls, and `dial` for each digit. `ring_effect` takes the place of the ring of the game, and `dial_effect` the place of the sound of the digits.
+- `key.unlocks=safe, #garage` makes a key. The key names what it opens, so a mod can make a key for the safe of another mod. Hold the container in one hand and use the key in the other hand. A player that drives with the key can start each vehicle of the list. The word `owned` is the one vehicle that the key came with, and the key of the game has only this word.
+- `money.value=50` makes money of an item, and `money.max_stack_size=20` lets one item hold 20 pieces. The load key gives one piece of the right hand to the left hand. With the key for the other hand, it gives all the pieces of the left hand to the right hand. The bank takes the whole stack.
+- The bills of the game keep their own rules, because one item holds bills of more than one value. A patch cannot give them `money.value`.
+
 ### Guns, magazines and attachments
 
 - A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch. `fits_mount=sight` names the mount, and with no value it is the magazine.
 - A gun can hold its own ammo: `gun.ammo_source=internal`, `gun.capacity=6`, `gun.ammo_item=shells`. `gun.reload_count=1` loads one at a time, and `gun.reload_cancel=fire` lets a shot stop the load.
 - `gun.spread` is a part of the way of the bullet, so two bullets with other speeds have the same cone. The game itself adds a random speed, and its six guns have the values that give the same result.
-- One item goes on one mount, and an item has up to 8 mounts with the magazine. The load key puts the item of the other hand on the first free mount that takes it. With an empty hand it takes the magazine first, and then the attachment that went on last. `mount.<name>.locked=yes` stops that.
+- One item goes on one mount, and an item has up to 8 mounts with the magazine. The load key puts the item of the other hand on the first free mount that takes it. With an empty hand it takes the magazine first, and then the attachment that went on last. `mount.<name>.locked=true` stops that.
 - An attachment has no attachments of its own now. The keys do not change when it gets them.
 - `gun.bullet_speed` changes the speed of the bullet for this gun only. `gun.zoom_overlay` is the picture over the screen while the player aims.
 - The `attachment.` part changes the gun and not the scope. A `gun.` key on a scope makes the scope a gun. For all the attachments of one gun, `=` counts first, then `*=`, `+=` and `-=`. So the order in which a player puts them on changes nothing.
@@ -387,21 +442,27 @@ This is the shop that the owner asked for. It needs no map file.
 [toy_store]
 type=shop
 title=Toy Store
-location=overrosa:bar1@169,82
-sells=toy_blaster, toy_darts
+location=overrosa:bar1@169,82, toy_shop.counter
+buy_list=toy_blaster, toy_darts
+sell_list=toy_blaster
 price.toy_blaster=60
+sell_price.toy_blaster=20
 stock.toy_blaster=5
 restock_time=1h
 buy_effect=cash_sound
 ```
 
 - The place after `@` can stay out when the building stands once in the city, as `overrosa:hospital0` does.
-- `location` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
-- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
+- The names are the view of the player: `buy_list` is what the player buys, and `sell_list` is what the player sells to the shop (owner, 2026-12-28). `sell_price.<name>` is what the player gets. With no key it is half of the price.
+- `location` is a list, so one shop stands in many places, on the map of the game and on a new map. Each entry is one of these: a building by its file and place (`overrosa:bar1@169,82`, `my_map:mall@10,20`), the label of a building (`restaurant`: each building with this label, on any map), a named point in a building (`restaurant.counter`), a prop, a zone, a spawn point or an `npc` (not built). So a vending machine and a street seller are shops too. When two places meet, the prop wins, then the point, then the smaller ground. The console says it when another shop hides a shop at the same place. Two shops with their own `open_hours` or `condition` can share a place. A player is at a prop within its `use_distance`, and at a point within 2 meters. A shop with no place on the map does not open, and the console says it.
+- `condition` says who can use the shop, as in an action. `open_hours` counts only in the world mode, because the other modes have no hour. A shop that is closed or not allowed shows no menu.
+- `buy_list` takes items, vehicles, props, npcs, looks, actions and tags. A vehicle or a prop appears in front of the buyer, and with no room the buyer pays nothing. `delivery_spawn` names the spawn point where it appears. An npc and a look are not built. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
-- The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
-- `buy_effect` is the look of a purchase, and `buy_action` runs an action after it.
-- A vanilla client plays on the server and does not see the new shop. A shop with an item of a mod needs an OverRosa client, as today.
+- The rows and the tabs go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
+- A player can sell only an item that the player carries, and not a container with things in it. The sale of a vehicle or a prop is not built.
+- `stock.<name>` is for the whole shop, and `buy_limit` is for one player in one shop. With no `buy_limit` a player has the limits of the game: 10 items and 3 vehicles in a round.
+- `buy_effect` is the look of a purchase, and `buy_action` runs an action after it. `sell_effect` and `sell_action` do the same for a sale.
+- A shop of a mod in a building of a game shop takes its place, for a client with OverRosa. A vanilla client keeps the menu of the game there. It plays on the server and does not see a new shop. A shop with an item of a mod needs an OverRosa client, as today.
 
 ### Tabs and buttons that do something (owner, 2026-12-24)
 
@@ -428,14 +489,14 @@ action=event
 event=taxi_called
 ```
 
-- `tab.<name>` holds rows in place of `sells`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `sells`, opens at its rows.
-- The title of a tab comes from the texts of the mod (`shop.clinic.tab.services=Services`). With no text it is the name with a capital letter.
-- A patch adds a tab to a shop of the base game: `patch=overrosa:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
-- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` calls the server script of the mod with the player, the shop and the row.
+- `tab.<name>` holds rows in place of `buy_list`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `buy_list`, opens at its rows.
+- The title of a tab is its name with capital letters: `tab.first_aid` is `First Aid`. The texts of the mod can change it later (step 8).
+- Not built: a patch adds a tab to a shop of the base game: `patch=overrosa:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
+- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` (not built) calls the server script of the mod with the player, the shop and the row.
 - The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money only when the action works (section 5).
 - A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
 
-Until this part is built, a shop with more than 10 rows shows a second column.
+Built on 2026-12-28 (`shop_records.c`, `shop_catalog.c`, `map_places.c`, `shops.c`), with the example `examples/shops`. The research and the choices are in `modular.md` (S14). A shop of the game with more than 10 rows keeps its second column.
 
 ## 7. From the files to the game
 
@@ -466,7 +527,9 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 | Part state | Lights, horn, doors, animations and parts of a thing |
 | Thing state | Color, visibility, scale and glow of one entity |
 | World state | Sky, weather, hour, rules that the client needs |
-| Shop page | The tabs of a shop, and the rows of one page: a thing or an action, with its price and its stock |
+| Mission (built, 0x79) | A mission of the player: the place, the reward, the time and the progress of each objective |
+| Team (built, 0x78) | The middle of a base with no building and the price of a new share |
+| Shop rows (built, 0x77) | The rows of a shop that differ from the records file: the stock, the price and the limit of the player |
 | Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
 | Block edit | A change of a block, for building and for broken walls |
 
@@ -474,8 +537,8 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 
 The owner wants a map with hills, ramps and buildings at different heights. The format is ready for it from the first day:
 
-- Each position says where its height starts: `relative_to=ground`, `map` or `building`. The default is `ground`. So a thing of today stands on a hill later.
-- `PLCE` and `SPWN` of the city file get this field before a tool writes the first file.
+- A position with two numbers is on the ground (`position=x, z`), and with `location` it is on the floor of that place. So a thing of today stands on a hill later. Three numbers are an exact height.
+- The records in a map file have the same keys, so the rule is the same there.
 - A building and a crossing have a height above the ground. The engine accepts only 0 until the work is done, and it says so. It never ignores the value.
 - Scripts ask `map.ground(x, z)`. No script writes 24.
 
@@ -486,7 +549,7 @@ The code has a street ramp that never runs (`src/game/city.c`). The main limit i
 A mod cannot bring C code. So a thing that the physics does not know, such as water, needs one piece of work in the engine. After that, each mod can use it with data. The rule for such a piece:
 
 1. The engine gets the general mechanism in C, not one special case. For water it is a fluid with a density, not "the lake".
-2. A record type gives the numbers. A part or a zone puts it in the world.
+2. A record type gives the numbers. A part or a location puts it in the world.
 3. The things that exist react with their own events: `enter_action`, `enter_effect`.
 4. The server decides. The client draws it, and later predicts it.
 5. The scripts can read it and change it.
@@ -501,10 +564,10 @@ enter_effect=splash
 loop.inside=underwater
 
 [lake]
-type=zone
+type=location
 fluid=water
-pos=720, 0, 1040
-box=80, 6, 60
+position=720, 1040
+size=80, 6, 60
 
 [lava]
 type=fluid
@@ -538,7 +601,7 @@ The language, the sandbox and the process of its own stay as in section 8 of `mo
 | `sv.scene` | The HUD, texts, markers, tags, looks, sounds, effects, camera and sky. The host has most of these calls today, and no script reaches them |
 | Decisions | Before a spawn, a pickup, a purchase, a vehicle entry and a team change |
 | `sv.damage`, `sv.shoot`, `sv.blast` | With the attacker. The damage event gets the bone and the weapon |
-| `sv.map` | Zones, spawns, points, `ground` |
+| `sv.map` | Locations, spawns, points, `ground` |
 | `sv.mode` | Score, teams, winner, next round. The native round can stop |
 | `sv.menu` | Opens a `menu`, gets the answer |
 | `entity.data` | Free data that ends with the entity |
@@ -577,12 +640,14 @@ Rules for the safety of the player:
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
-| 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
-| 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
+| 4 (built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `location` (first with the name `zone`), `spawn_point` and `placement`. 3 (built 2026-12-29): the key `building` of a location, one key `if` for the conditions of a section, and `overrosa_map`, the tool that lists the names of a map | M |
+| 4b (built) | `team` (built 2026-12-29) and `mission` (built 2026-12-29). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
+| 5 (parts 1 to 3 built) | 1: `effect` in full. 2: `sound`, `loop.`, the music and the fights. 3 (built 2026-12-31): `state.`, `light.`, `part.`, effects in `loop.` and the packet of the states. Then `input`, the keys of a mod, moved here from step 8 (built 2026-12-31). 4: `material` | L |
+| 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
-| 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `team`, `mission`, `traffic`, `sky`, `weather` | L |
-| 8 | `hud`, `menu`, `input`, `camera`, `page`, and the languages | L |
-| 9 | The client scripts (steps 4 to 7 of section 8 in `modular.md`) | L |
+| 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `traffic`, `sky`, `weather` | L |
+| 8 | `hud`, `menu`, `camera`, `page`, and the languages | L |
+| 9 | The rest of the client scripts (steps 4 to 7 of section 8 in `modular.md`), with the HUD and the menus of step 8 | L |
 | 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |
 
 Step 1 comes first because each later type is then a set of rows in the table. The names of the keys change in step 1, while the only mod is the example. `docs/mod-keys.md` (section 10) has the old and the new names.

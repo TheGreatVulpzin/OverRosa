@@ -61,11 +61,22 @@ static int finite_bits(uint32_t bits)
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
+#define TOO_LARGE "chunk data too large (max 512 KB)"
+
+static const char *check_records(const uint8_t *trailer, size_t size)
+{
+    const char *text;
+    size_t length;
+
+    return chunk_records(trailer, size, &text, &length) < 0 ? "invalid RECS chunk" : NULL;
+}
+
 /* ---- blocks ---- */
 
 enum { BLOCK_MAX_SIZE = 16, BLOCK_MAX_STEPS = 64, BLOCK_SLOTS = 16, BLOCK_MAX_SURFACES = 1024, BLOCK_MAX_BOXES = 1024 };
 
-const char *map_check_block(const uint8_t *file, size_t size)
+/* "trailer" gets the place of the chunks, or 0 for a file with no chunks. */
+static const char *check_block(const uint8_t *file, size_t size, size_t *trailer)
 {
     Cursor cursor = {file, size, 0, 0};
     uint32_t version, count, i, k;
@@ -73,8 +84,8 @@ const char *map_check_block(const uint8_t *file, size_t size)
     if (file == NULL)
         return "file is empty";
     version = take(&cursor);
-    if (cursor.bad || version - 1u >= 3u)
-        return "unsupported block version, expected 1 to 3";
+    if (cursor.bad || (version - 1u >= 2u && version != BLOCK_FILE_VERSION_CHUNKS))
+        return "unsupported block version, expected 1, 2 or 1002";
     /* The size, then floor, ceiling and four wall values, then the number of surfaces. */
     for (i = 0; i < 3; i++)
         if (take(&cursor) - 1u >= BLOCK_MAX_SIZE)
@@ -118,14 +129,15 @@ const char *map_check_block(const uint8_t *file, size_t size)
                 return "unexpected end of file";
         }
     }
-    /* Versions 1 and 2 end with the boxes, and the reader of the game ignores what follows. Version 3 holds chunks there (slice
+    /* Versions 1 and 2 end with the boxes, and the reader of the game ignores what follows. Version 1002 holds chunks there (slice
      * S5b). A bad chunk is a problem here, and the reader drops that chunk. */
     if (version == BLOCK_FILE_VERSION_CHUNKS) {
         BlockChunks *chunks;
         int issues;
 
+        *trailer = cursor.at;
         if (cursor.size - cursor.at > BLOCK_TRAILER_MAX)
-            return "chunk data too large (max 32 KB)";
+            return TOO_LARGE;
         chunks = malloc(sizeof *chunks);
         if (chunks == NULL)
             return "out of memory";
@@ -133,6 +145,7 @@ const char *map_check_block(const uint8_t *file, size_t size)
         free(chunks);
         if (issues > 0)
             return "invalid MESH or META chunk";
+        return check_records(cursor.data + cursor.at, cursor.size - cursor.at);
     }
     return NULL;
 }
@@ -150,7 +163,8 @@ static int block_word_ok(uint32_t word, uint32_t num_blocks, uint32_t extra)
     return (word & 0xfcfffc00u) == 0x80000000u && (word & 0x3ffu) < num_blocks;
 }
 
-const char *map_check_building(const uint8_t *file, size_t size)
+/* "trailer" gets the place of the chunks, or 0 for a file with no chunks. */
+static const char *check_building(const uint8_t *file, size_t size, size_t *trailer)
 {
     Cursor cursor = {file, size, 0, 0};
     uint32_t version, size_x, size_z, floors, num_materials, num_blocks, f, r, c, i;
@@ -158,8 +172,8 @@ const char *map_check_building(const uint8_t *file, size_t size)
     if (file == NULL)
         return "file is empty";
     version = take(&cursor);
-    if (cursor.bad || version - 6u > 5u)
-        return "unsupported building version, expected 6 to 11";
+    if (cursor.bad || (version - 6u > 4u && version != BUILDING_FILE_VERSION_CHUNKS))
+        return "unsupported building version, expected 6 to 10 or 1010";
     take_bytes(&cursor, BUILDING_NAME_SIZE);
     size_x = take(&cursor);
     size_z = take(&cursor);
@@ -206,13 +220,17 @@ const char *map_check_building(const uint8_t *file, size_t size)
         take_bytes(&cursor, (size_t)BUILDING_AREAS * AREA_INTS * 4);
     if (cursor.bad)
         return "unexpected end of file in the areas";
-    /* The old versions end with the areas, and the readers of the game ignore what follows. Version 11 holds chunks there
+    /* The old versions end with the areas, and the readers of the game ignore what follows. Version 1010 holds chunks there
      * (slice S5b). This check is stricter than the reader: a bad chunk is a problem here, and the reader drops that chunk. */
     if (version == BUILDING_FILE_VERSION_CHUNKS) {
         BuildingChunks chunks;
 
+        *trailer = cursor.at;
+        if (cursor.size - cursor.at >= BUILDING_TRAILER_MAX)
+            return TOO_LARGE;
         if (building_chunks_read(cursor.data + cursor.at, cursor.size - cursor.at, &chunks) > 0)
             return "invalid ROLE, ANCH or META chunk";
+        return check_records(cursor.data + cursor.at, cursor.size - cursor.at);
     }
     return NULL;
 }
@@ -223,7 +241,8 @@ enum { CITY_INTERSECTION_SIZE = 12, CITY_STREET_SIZE = 52, CITY_STREET_NAME = 32
        CITY_BUILDING_SIZE = 80, CITY_BUILDING_NAME = 64, CITY_MAX_INTERSECTIONS = 1024, CITY_MAX_STREETS = 512,
        CITY_MAX_BUILDINGS = CONTENT_CITY_BUILDINGS };
 
-const char *map_check_city(const uint8_t *file, size_t size)
+/* "trailer" gets the place of the chunks, or 0 for a file with no chunks. */
+static const char *check_city(const uint8_t *file, size_t size, size_t *trailer)
 {
     Cursor cursor = {file, size, 0, 0};
     uint32_t version, num_intersections, num_streets, num_buildings, i;
@@ -233,7 +252,7 @@ const char *map_check_city(const uint8_t *file, size_t size)
         return "file is empty";
     version = take(&cursor);
     if (cursor.bad || (version != 6 && version != CITY_FILE_VERSION_CHUNKS))
-        return "unsupported city version, expected 6 or 7";
+        return "unsupported city version, expected 6 or 1006";
     num_intersections = take(&cursor);
     if (cursor.bad || num_intersections > CITY_MAX_INTERSECTIONS)
         return "too many intersections (max 1024), or unexpected end of file";
@@ -246,7 +265,7 @@ const char *map_check_city(const uint8_t *file, size_t size)
     num_buildings = take(&cursor);
     if (cursor.bad || num_buildings > CITY_MAX_BUILDINGS)
         return "too many buildings (max 1024), or unexpected end of file";
-    /* Version 6 ends with the buildings. Version 7 holds chunks after them (slice S5b). */
+    /* Version 6 ends with the buildings. Version 1006 holds chunks after them (slice S5b). */
     if (version == 6 ? (size_t)num_buildings * CITY_BUILDING_SIZE != size - cursor.at
                      : (size_t)num_buildings * CITY_BUILDING_SIZE > size - cursor.at)
         return "file size does not match the item counts";
@@ -289,19 +308,96 @@ const char *map_check_city(const uint8_t *file, size_t size)
     }
     /* Like the building check, this one is stricter than the reader: a bad chunk is a problem here, and the game drops it. */
     if (version == CITY_FILE_VERSION_CHUNKS) {
-        size_t trailer = cursor.at + (size_t)num_buildings * CITY_BUILDING_SIZE;
+        const size_t at = cursor.at + (size_t)num_buildings * CITY_BUILDING_SIZE;
         CityChunks *chunks;
         int issues;
 
-        if (size - trailer > CITY_TRAILER_MAX)
-            return "chunk data too large (max 128 KB)";
+        *trailer = at;
+        if (size - at > CITY_TRAILER_MAX)
+            return TOO_LARGE;
         chunks = malloc(sizeof *chunks);
         if (chunks == NULL)
             return "out of memory";
-        issues = city_chunks_read(file + trailer, size - trailer, num_buildings, chunks);
+        issues = city_chunks_read(file + at, size - at, num_buildings, chunks);
         free(chunks);
         if (issues > 0)
-            return "invalid ROLE, PLCE, SPWN or META chunk";
+            return "invalid ROLE or META chunk";
+        return check_records(file + at, size - at);
     }
     return NULL;
+}
+
+/* ---- a file of any kind ---- */
+
+typedef const char *(*CheckFn)(const uint8_t *file, size_t size, size_t *trailer);
+
+static const char *check(CheckFn fn, const uint8_t *file, size_t size)
+{
+    size_t trailer = 0;
+
+    return fn(file, size, &trailer);
+}
+
+const char *map_check_block(const uint8_t *file, size_t size)
+{
+    return check(check_block, file, size);
+}
+
+const char *map_check_building(const uint8_t *file, size_t size)
+{
+    return check(check_building, file, size);
+}
+
+const char *map_check_city(const uint8_t *file, size_t size)
+{
+    return check(check_city, file, size);
+}
+
+/* "end" has small letters. */
+static int ends_with(const char *text, const char *end)
+{
+    for (; *end != 0 && (*text >= 'A' && *text <= 'Z' ? *text + 32 : *text) == *end; text++, end++)
+        ;
+    return *end == 0;
+}
+
+static CheckFn check_of(const char *path)
+{
+    static const struct {
+        const char *end;
+        CheckFn fn;
+    } kinds[] = {{".sbl", check_block}, {".sbb", check_building}, {".sbc", check_city}};
+    const size_t n = strlen(path);
+    size_t i;
+
+    for (i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
+        if (n > 4 && ends_with(path + n - 4, kinds[i].end))
+            return kinds[i].fn;
+    return NULL;
+}
+
+int map_file_is(const char *path)
+{
+    return check_of(path) != NULL;
+}
+
+char *map_file_records(const char *path, const uint8_t *file, size_t size, size_t *length)
+{
+    const CheckFn fn = check_of(path);
+    const char *text = NULL;
+    size_t trailer = 0;
+    char *copy;
+
+    *length = 0;
+    if (fn == NULL || fn(file, size, &trailer) != NULL || trailer == 0 || chunk_records(file + trailer, size - trailer, &text, length) <= 0)
+        *length = 0;
+    copy = malloc(*length + 1);
+    if (copy == NULL) {
+        *length = 0;
+        return NULL;
+    }
+    if (*length > 0)
+        memcpy(copy, text, *length);
+    copy[*length] = 0;
+    return copy;
 }

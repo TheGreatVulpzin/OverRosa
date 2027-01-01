@@ -31,6 +31,7 @@
 #include "collide.h"
 #include "content_limits.h"
 #include "media_check.h"
+#include "render/lamp_shadow.h"
 #include "skin_pose.h"
 #include "skin_spring.h"
 #include "sr_os.h"
@@ -663,14 +664,16 @@ static int prepare_human(int set, const SkinBody *b, int number, uint32_t shown)
 /* Write the render vertices of a part. A triangle that the view does not show is left out: the model gets fewer triangles, so the shadow of
  * the human has no stretched point either. In first person "move" is the shift that puts each arm on the wrist bone of the game, so the hands
  * stay where the game holds the item (the game draws its items for the camera at that place). */
-static void write_part(Model *model, uint32_t worn, const Part *part, unsigned mask, const float move[2][3], int use_hide)
+static void write_part(int slot, uint32_t worn, const Part *part, unsigned mask, const float move[2][3], int use_hide)
 {
+    Model *model = &cl_data_model[slot];
     const int stride = model->vertex_floats * 4;
     uint8_t *vertices = (uint8_t *)model->render_verts;
     uint32_t t;
     int shown = 0;
     int k;
 
+    lamp_shadow_model_changed(slot);
     for (t = 0; t < part->tris; t++) {
         uint8_t *triangle = vertices + (size_t)shown * 3 * stride;
         const uint32_t *corner = part->corner + (size_t)t * 3;
@@ -883,11 +886,11 @@ int skin_body_pose(int human, const Human *state, int first_person)
             skin_apply(joints, b->part[p].skin, b->part[p].verts, b->part[p].rest_pos, b->part[p].rest_normal, g_out_pos, g_out_normal);
         if (scale != 1.0f)
             scale_points(g_out_pos, b->part[p].verts, anchor, scale);
-        write_part(&cl_data_model[skin_body_model(human, p)], shown, &b->part[p], mask, first_person && hand_moves(b, human) ? move : NULL, 1);
+        write_part(skin_body_model(human, p), shown, &b->part[p], mask, first_person && hand_moves(b, human) ? move : NULL, 1);
         /* The shadow comes from a whole body that is hidden. The body that the camera sees has holes (the head in first person, the skin under
          * cloth), and a hole makes a stretched point in the shadow. */
         if (first_person || b->has_hide)
-            write_part(&cl_data_model[skin_body_model(CONTENT_SKIN_HUMANS + human, p)], shown, &b->part[p], GROUP_ALL, NULL, 0);
+            write_part(skin_body_model(CONTENT_SKIN_HUMANS + human, p), shown, &b->part[p], GROUP_ALL, NULL, 0);
     }
     g.posed[human] = 1;
     return 1;

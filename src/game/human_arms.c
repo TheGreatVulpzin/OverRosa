@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include "item_parts.h"
 #include "items.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -256,7 +257,7 @@ void human_calculatearmangles(int human)
 
     if (0 < count0 && sr_itemtypes[sr_items[hu->inventory[0].items[0]].type].is_gun != 0)
         has_gun = 1;
-    if (hu->health < 1) {
+    if (human_is_limp(hu)) {
         for (k = 1; k <= 8; k++) {
             const Bone *p = &hu->bones[g_body[k].parent];
             Bone *b = &hu->bones[k];
@@ -382,7 +383,7 @@ static void hand_target(vec3 *t, const Human *hu, int side, int type, float swin
     t->z = -0.5f;
     if (side == 0) {
         t->x = -0.5f;
-    } else if (side == 1 && type == ITEM_CELL_PHONE) {
+    } else if (side == 1 && item_is_phone(type)) {
         if (sr_items[hu->inventory[0].items[0]].call_state == 2)
             t->y = 0.125f;
         if (sr_items[hu->inventory[0].items[0]].call_state == 3) {

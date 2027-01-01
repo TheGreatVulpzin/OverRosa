@@ -53,7 +53,12 @@ set_source_files_properties(${SV_CLEAN_SOURCES} PROPERTIES COMPILE_OPTIONS "/arc
 # The clean code of the client and the files that only the client has.
 # src/client holds the clean code that only the client has, in one folder for each system (image, render, input, menus).
 file(GLOB_RECURSE CL_CLIENT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/client/*.c)
-set(CL_ADOPTED ${SV_REWRITTEN_SOURCES} ${CL_CLIENT_SOURCES})
+# libogg and libvorbis (third_party/vorbis/README.md), for the music of the mods. Only the decoder of the client sees their headers.
+file(GLOB VORBIS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/third_party/vorbis/ogg/*.c ${CMAKE_SOURCE_DIR}/third_party/vorbis/vorbis/*.c)
+set(OGG_DECODE_SOURCES ${CMAKE_SOURCE_DIR}/src/client/audio/ogg_decode.c ${CMAKE_SOURCE_DIR}/src/client/audio/ogg_memory.c)
+set_source_files_properties(${VORBIS_SOURCES} PROPERTIES COMPILE_OPTIONS "/W0")
+set_source_files_properties(${VORBIS_SOURCES} ${OGG_DECODE_SOURCES} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/vorbis/include)
+set(CL_ADOPTED ${SV_REWRITTEN_SOURCES} ${CL_CLIENT_SOURCES} ${VORBIS_SOURCES})
 
 # Import libraries of the DLL files that the game ships (SDL2, OpenAL, Speex). The names of the
 # functions are in third_party/syslibs/*.def. The build makes each import library from its list,
@@ -210,11 +215,11 @@ set_property(TARGET script_lua PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<C
 
 # The readers of mod.ini, and of the records of the mods (mod_keys.h). Each program that reads a mod takes one of these lists.
 set(MOD_MANIFEST_SOURCES src/common/mod_manifest.c src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/name_rules.c)
-set(MOD_RECORD_SOURCES src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/mod_lines.c src/common/mod_records.c src/common/mod_parts.c src/common/mod_mounts.c src/common/mod_condition.c
+set(MOD_RECORD_SOURCES src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/mod_lines.c src/common/mod_records.c src/common/mod_parts.c src/common/mod_mounts.c src/common/mod_containers.c src/common/mod_condition.c
     src/common/mod_package.c src/common/mod_options.c src/common/mod_resolve.c src/common/mod_build.c src/common/game_records.c
-    src/common/mod_types.c src/common/entity_look.c src/common/item_records.c src/common/bullet_records.c src/common/vehicle_records.c
-    src/common/body_records.c src/common/effect_records.c src/common/action_records.c src/common/item_catalog.c src/common/bullet_catalog.c src/common/vehicle_catalog.c
-    src/common/body_catalog.c src/common/effect_catalog.c)
+    src/common/mod_types.c src/common/entity_look.c src/common/mod_states.c src/common/item_records.c src/common/bullet_records.c src/common/vehicle_records.c src/common/prop_records.c src/common/status_records.c src/common/shop_records.c src/common/team_records.c src/common/mission_records.c src/common/map_place.c src/common/map_records.c
+    src/common/body_records.c src/common/effect_records.c src/common/sound_records.c src/common/ui_records.c src/common/combat_records.c src/common/sky_records.c src/common/key_codes.c src/common/input_records.c src/common/mod_inputs.c src/common/action_records.c src/common/item_catalog.c src/common/bullet_catalog.c src/common/vehicle_catalog.c src/common/prop_catalog.c src/common/status_catalog.c src/common/shop_catalog.c
+    src/common/body_catalog.c src/common/effect_catalog.c src/common/sound_catalog.c)
 
 # The normal executable has its own storage and no verification sources or include paths.
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).

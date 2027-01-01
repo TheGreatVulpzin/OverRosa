@@ -14,7 +14,9 @@
 #include "actions.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -99,21 +101,22 @@ void item_removebill(int item, int pos)
 
 /* Put child into parent. The item type of the child must fit in the type of the parent. Up
  * to 5 Cash items can go in (into an Open Briefcase), the other types only alone. A parent with
- * mounts of a mod holds one item on each of them (item_mounts.h). */
+ * mounts of a mod holds one item on each of them (item_mounts.h), and a container of a mod has its own rules (item_containers.h). */
 int linkitemtoitem(int parent, int child)
 {
     Item *p = &sr_items[parent], *c = &sr_items[child];
     int n = p->num_children;
-    if (n > 7)
-        return 0;
-    if (item_mount_count(p->type) > 1) {
+    if (item_mount_count(p->type) > 1 || item_is_container(p->type)) {
         const int mount = item_mount_free(parent, child);
 
-        if (mount == -1)
-            return 0;
-        item_mount_link(parent, child, mount);
-        return 1;
+        if (mount != -1)
+            item_mount_link(parent, child, mount);
+        else if (item_container_takes(parent, child))
+            item_contents_add(parent, child);
+        return c->parent_item == parent;
     }
+    if (n > 7)
+        return 0;
     if (!item_mount_takes(p->type, c->type, MAGAZINE_MOUNT))
         return 0;
     if (c->type == ITEM_CASH || c->type == ITEM_CASH_2) {
@@ -174,6 +177,12 @@ void item_removeitemlink(uint32_t child, uint32_t parent)
 {
     Item *p = &sr_items[parent];
     int i = 0;
+    if (item_is_stored(&sr_items[child])) {
+        item_contents_remove((int)child);
+        createevent_updateitem(child);
+        createevent_updateitem(parent);
+        return;
+    }
     while (i < p->num_children) {
         if ((uint32_t)p->children[i] != child) {
             i++;
@@ -220,6 +229,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
     it->ammo = t->ammo;
     it->linked_item = -1;
     it->vehicle_id = -1;
+    item_parts_created((int)i);
     it->inertia.x = (float)(1.0 / it->inv_inertia.x);
     it->inertia.y = (float)(1.0 / it->inv_inertia.y);
     it->inertia.z = (float)(1.0 / it->inv_inertia.z);
@@ -247,6 +257,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
         it->end_pos[1].z = (float)(up * g_yaxis.z + it->end_pos[1].z);
     }
     createevent_updateitem(i);
+    item_container_created((int)i);
     item_mounts_fill((int)i);
     return i;
 }
@@ -323,6 +334,8 @@ void deleteitem(int item)
         sr_game.num_newspapers--;
     if (it->parent_human != -1)
         item_removehumanlink(i, it->parent_human, it->parent_slot);
+    while (item_contents_last(item) != -1)
+        item_removeitemlink((uint32_t)item_contents_last(item), i);
     while (it->num_children > 0) {
         int c = it->children[--it->num_children];
         const int piece = item_is_piece(&sr_items[c]);
@@ -333,7 +346,7 @@ void deleteitem(int item)
     }
     if (it->parent_item != -1)
         item_removeitemlink(i, (uint32_t)it->parent_item);
-    if (it->type == ITEM_KEY && (uint32_t)it->vehicle_id < SR_OBJECT_CAPACITY)
+    if (item_key_owns(it->type) && (uint32_t)it->vehicle_id < SR_OBJECT_CAPACITY)
         sr_objects[it->vehicle_id].time_to_live = 0; /* the vehicle goes with its key */
     it->active = 0;
     createevent_updateitem(i);

@@ -70,7 +70,7 @@ static const char content[] =
     "attachment.point.muzzle=0,0,-0.2\nattachment.fire_effect=overrosa:casing\n"
     "[grip]\ntype=item\n" THING "attachment.gun.recoil=4\n"
     "[toy]\ntype=item\n" THING "mount.top=0,1,0\nmount.top.accepts=toy, grip\n"
-    "[fixed]\ntype=item\n" GUN "mount.sight=0,0.1,0\nmount.sight.item=sight\nmount.sight.locked=yes\nmount.magazine.item=overrosa:ak47_magazine\n"
+    "[fixed]\ntype=item\n" GUN "mount.sight=0,0.1,0\nmount.sight.item=sight\nmount.sight.locked=true\nmount.magazine.item=overrosa:ak47_magazine\n"
     "[ak]\ntype=patch\npatch=overrosa:ak47\nmount.barrel=0,0,-0.6\n";
 
 static int make(int type)
@@ -347,7 +347,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/pieces");
     _mkdir("overrosa/mods/pieces/content");
-    write_file("overrosa/mods/pieces/mod.ini", "id=pieces\nname=Pieces\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/pieces/mod.ini", "id=pieces\nname=Pieces\nversion=1\nformat=2\nrequired=true\n");
     write_file("overrosa/mods/pieces/content/all.ini", content);
     check("the mod loads", asset_mods_set(ids, 1) == 1);
     item_mods_reload();

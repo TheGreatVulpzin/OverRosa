@@ -4,6 +4,7 @@
  *   optional=demo.medkit 1.0               mods that come first when they are there
  *   after=city.shops                       the order only
  *   conflicts=old.guns                     mods that cannot run together with this one
+ *   library=true                            this mod only helps other mods. It loads when another mod names it in requires or optional
  *
  *   [option.rifle_price]                   a value that the owner of the server can change
  *   title=Price of the rifle
@@ -64,6 +65,7 @@ typedef struct ModPackage {
     char version[32];
     ModNeeds requires, optional, after, conflicts;
     int unsafe_limits; /* 1: the numbers of the mod can go past the limits with MOD_KEY_PLAY. The owner of a server must allow it (HostConfig) */
+    int library; /* 1: mod_package_order leaves the mod out, with no message, when no other mod needs it */
     int option_count;
     ModOption options[MOD_OPTIONS_MAX];
     char wrong[MESSAGE_SIZE]; /* the first problem, with its line. The mod must stay out. Or an empty text */
@@ -89,7 +91,7 @@ int mod_option_set(ModOption *option, const char *key, const char *value, char *
 typedef void (*ModPackageTell)(void *user, int package, const char *text);
 
 /* Put the mods in the order of the load: each mod comes after the mods that it names, and the rest keeps the order that the caller gives. A mod
- * with a need that is missing or too old stays out, and so does each mod that needs it. "order" gets the numbers of the mods that stay.
+ * with a need that is missing or too old stays out, and so does each mod that needs it. A library that no mod needs stays out too. "order" gets the numbers of the mods that stay.
  * Return how many there are, or -1 with no memory. */
 int mod_package_order(const ModPackage *const *packages, int count, int *order, ModPackageTell tell, void *user);
 

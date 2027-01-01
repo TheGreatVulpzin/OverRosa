@@ -1,10 +1,11 @@
-/* The OpenAL buffer of a sound number: loaded from a WAV file, or made from waves. */
+/* The OpenAL buffer of a sound number: loaded from a WAV or OGG file, or made from waves. */
 #include "audio/wav.h"
 
 #include <math.h>
 #include <stdint.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "assets.h"
@@ -17,7 +18,7 @@
 #include "sr_os.h"
 #include "sr_runtime.h"
 
-enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
+enum { AL_FORMAT_MONO16 = 0x1101, AL_FORMAT_STEREO16 = 0x1103, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
        AUDIO_S16LSB = 0x8010, TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44,
        SOUND_BUFFERS = SR_SOUND_BUFFERS };
 
@@ -26,17 +27,8 @@ enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, A
 
 #define g_soundlist sr_data_soundlist
 
-/* The audio spec of SDL: 32 bytes. The loader fills all of them. */
-typedef struct WavSpec {
-    int frequency;
-    uint16_t format;
-    uint8_t channels;
-    uint8_t rest[25];
-} WavSpec;
-
-/* Say if a sound is safe to give to OpenAL. The sound must be mono, with 8 bit or 16 bit
- * integer samples, a rate from 4000 to 96000 Hz, and a length from one sample to 30 seconds.
- * The 16 bit samples must be little endian. */
+/* Say if a sound is safe to give to OpenAL: one or two channels, 8 bit or 16 bit integer samples, and the rate and
+ * the length of media_check.h. The 16 bit samples must be little endian. */
 int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned length)
 {
     unsigned bytes;
@@ -51,19 +43,25 @@ int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned leng
     return media_wav_rules_ok(frequency, bytes, channels, length);
 }
 
-/* The format of OpenAL for an accepted sound. */
-int wav_format(unsigned format)
+/* The format of OpenAL for samples of 16 bits. */
+int wav_format(int channels)
 {
-    return (format == AUDIO_U8 || format == AUDIO_S8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
+    return channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
 }
 
-/* Give the path of a file of the sound folder, or of the mod that replaces it. Return 0 when the
- * name does not fit. */
+/* Give the path of a file of the sound folder, or of the mod that replaces it. A mod can have an OGG file in place of a WAV
+ * file of the game. Return 0 when the name does not fit. */
 int wav_file_path(const char *name, char *out, size_t size)
 {
     char game_path[ASSET_PATH_SIZE];
     int length = snprintf(game_path, sizeof game_path, "sound/%s", name);
 
+    if (length > 4 && (size_t)length < sizeof game_path) {
+        memcpy(game_path + length - 4, ".ogg", 4);
+        if (asset_path(game_path, out, size) > 0)
+            return 1;
+        memcpy(game_path + length - 4, name + strlen(name) - 4, 4);
+    }
     return length > 0 && (size_t)length < sizeof game_path && asset_path(game_path, out, size) >= 0;
 }
 
@@ -104,31 +102,48 @@ static void track_sound(int sound, const char *name, float reference, const char
     snprintf(entry->resolved, sizeof entry->resolved, "%s", resolved);
 }
 
-/* Load a WAV file into the buffer of a sound number. The loader refuses a sound that wav_accepts
- * refuses. The record keeps the reference distance and the loaded flag becomes 1. Return 1 when the
- * sound loads. */
-static int load_wav_file(int sound, const char *file_path, float reference)
+static SoundInfo infos[SOUND_BUFFERS];
+/* The buffers with two channels, for the files that have them. 0: none yet. */
+static unsigned stereo_buffers[SOUND_BUFFERS];
+
+const SoundInfo *wav_info(int sound)
+{
+    return &infos[sound];
+}
+
+unsigned wav_stereo_buffer(int sound)
+{
+    return infos[sound].channels == 2 && !infos[sound].streams ? stereo_buffers[sound] : 0;
+}
+
+static void fill(unsigned buffer, const SoundInfo *info, const SoundSamples *samples, int channels)
+{
+    alBufferData(buffer, wav_format(channels), samples->data, samples->frames * channels * (int)sizeof *samples->data, info->rate);
+}
+
+/* Load a file into the buffers of a sound number. The buffer of the game has one channel, because OpenAL gives no place to a sound with
+ * two. A file with two gets one more buffer, for a sound in the head of the player. Return 1 when the sound loads. */
+static int load_file(int sound, const char *file_path, float reference)
 {
     SoundBuffer *record = &cl_data_sound_buffers[sound];
-    void *file = SDL_RWFromFile(file_path, "rb");
-    WavSpec spec;
-    unsigned char *data = NULL;
-    unsigned length = 0;
-    int loaded = 0;
+    SoundInfo info;
+    SoundSamples samples;
 
-    if (file != NULL && SDL_LoadWAV_RW(file, 1, &spec, &data, &length) != NULL) {
-        if (wav_accepts(spec.frequency, spec.format, spec.channels, length)) {
-            /* A 16 bit sound with an odd length loses its last byte. */
-            int size = (int)(wav_format(spec.format) == AL_FORMAT_MONO16 ? (length & ~1u) : length);
-
-            alBufferData(record->buffer, wav_format(spec.format), data, size, spec.frequency);
-            record->reference = reference;
-            record->loaded = 1;
-            loaded = 1;
+    if (!sound_file_read(file_path, &info, &samples))
+        return 0;
+    if (samples.data != NULL) {
+        if (info.channels == 2) {
+            if (stereo_buffers[sound] == 0)
+                alGenBuffers(1, &stereo_buffers[sound]);
+            fill(stereo_buffers[sound], &info, &samples, 2);
         }
-        SDL_FreeWAV(data);
+        fill(record->buffer, &info, &samples, sound_mix_to_mono(samples.data, samples.frames, info.channels));
+        free(samples.data);
     }
-    return loaded;
+    record->reference = reference;
+    record->loaded = 1;
+    infos[sound] = info;
+    return 1;
 }
 
 /* Load the file of the sound folder. */
@@ -138,7 +153,7 @@ void __cdecl loadwav(int sound, const char *path, float reference)
 
     if (cl_data_audio_enabled == 0)
         return;
-    if (wav_file_path(path, file_path, sizeof file_path) && load_wav_file(sound, file_path, reference))
+    if (wav_file_path(path, file_path, sizeof file_path) && load_file(sound, file_path, reference))
         track_sound(sound, path, reference, file_path);
 }
 
@@ -149,17 +164,52 @@ static int load_registry_sound(int sound, const char *file)
     if (cl_data_audio_enabled == 0 || sound < g_soundlist.num_sounds || sound < ASSET_SOUND_FIRST ||
         sound >= SOUND_BUFFERS)
         return 0;
-    /* A sound of a server goes through the shared rules before SDL reads it. */
+    /* A sound of a server goes through the shared rules before a decoder reads it. */
     if (!registry_file_passes(ASSET_KIND_SOUND, file))
         return 0;
-    return load_wav_file(sound, file, REGISTRY_SOUND_REFERENCE);
+    return load_file(sound, file, REGISTRY_SOUND_REFERENCE);
+}
+
+const char *wav_path_of(int sound, char *out, size_t size)
+{
+    int i;
+
+    out[0] = 0;
+    if (sound >= ASSET_SOUND_FIRST) {
+        if (asset_core_registry_file(ASSET_KIND_SOUND, sound, out, size) != 1)
+            out[0] = 0;
+        return out;
+    }
+    for (i = 0; i < tracked_sound_total; i++)
+        if (tracked_sounds[i].sound == sound)
+            snprintf(out, size, "%s", tracked_sounds[i].resolved);
+    return out;
+}
+
+int wav_load_louder(int sound, float loud, int stereo, unsigned buffer)
+{
+    char path[ASSET_PATH_SIZE];
+    SoundInfo info;
+    SoundSamples samples;
+    int channels;
+
+    if (sound < ASSET_SOUND_FIRST || wav_path_of(sound, path, sizeof path)[0] == 0 || !registry_file_passes(ASSET_KIND_SOUND, path) ||
+        !sound_file_read(path, &info, &samples) || samples.data == NULL)
+        return 0;
+    channels = stereo ? info.channels : sound_mix_to_mono(samples.data, samples.frames, info.channels);
+    sound_make_louder(samples.data, samples.frames * channels, loud);
+    fill(buffer, &info, &samples, channels);
+    free(samples.data);
+    return 1;
 }
 
 /* A sound of a mod went away: the number plays nothing. */
 static void clear_registry_sound(int sound)
 {
-    if (sound >= ASSET_SOUND_FIRST && sound < SOUND_BUFFERS)
+    if (sound >= ASSET_SOUND_FIRST && sound < SOUND_BUFFERS) {
         cl_data_sound_buffers[sound].loaded = 0;
+        memset(&infos[sound], 0, sizeof infos[sound]);
+    }
 }
 
 /* Load again each sound whose file is not the file that it was loaded from, and the new sounds of the

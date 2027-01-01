@@ -12,6 +12,7 @@
 
 #include "area.h"
 #include "sr_runtime.h"
+#include "logic.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
 #define sr_market sr_data_market
@@ -238,17 +239,16 @@ void createevent_updatehuman(sr_updatehuman_params)
 /* Event 13: the prices of the 5 stocks as integers: two in param, two in attach_type. */
 void createevent_updatestocks(void)
 {
-    Stock *s = sr_market.stocks;
     Event *ev;
     int k;
     if (sr_server == 0)
         return;
     for (k = 0; k < 5; k++)
-        s[k].price_int = (int)(long long)s[k].price;
+        TEAM_STOCK(k)->price_int = (int)(long long)TEAM_STOCK(k)->price;
     ev = new_event(13);
-    ev->param = s[1].price_int * 0x10000 + s[0].price_int;
-    ev->attach_type = s[3].price_int * 0x10000 + s[2].price_int;
-    ev->attach_id = s[4].price_int;
+    ev->param = TEAM_STOCK(1)->price_int * 0x10000 + TEAM_STOCK(0)->price_int;
+    ev->attach_type = TEAM_STOCK(3)->price_int * 0x10000 + TEAM_STOCK(2)->price_int;
+    ev->attach_id = TEAM_STOCK(4)->price_int;
     next_event();
 }
 
@@ -274,7 +274,7 @@ void eventsimulation(void)
     while (lastevent != sr_numofevents) {
         const Event *ev = &sr_events[lastevent];
         if (ev->type == 10) {
-            const DoorBlock *door = (const DoorBlock *)((const uint8_t *)sr_game.team0_doors + ev->param * 0x117c);
+            const DoorBlock *door = (const DoorBlock *)TEAM_FIELD(team0_doors, ev->param);
             int open = ev->attach_type;
             int d;
             for (d = 0; d < 2; d++, door++) {

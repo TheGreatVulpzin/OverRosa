@@ -19,19 +19,20 @@ Both use the rules of the client (`src/common/media_check.c`). The client calls 
 | Type | What the rules check |
 | --- | --- |
 | Model (`.csm`) | Version 1: the counts (1 to 8192 vertices and 1 to 8192 triangles), the size of the file against the counts, finite numbers, each triangle index below the vertex count. Version 2: each chunk inside the file, no chunk twice, a `VERT` and a `TRIS` chunk, the size of every chunk, finite numbers, the indices, the shading numbers, a file of at most 1 MB. |
-| Sound (`.wav`) | `RIFF` and `WAVE`, a `fmt ` chunk with integer samples (PCM), a `data` chunk inside the file, mono, 8 or 16 bit, 4000 to 96000 Hz, at least one sample, at most 30 seconds. |
+| Sound (`.wav`) | `RIFF` and `WAVE`, a `fmt ` chunk with integer samples (PCM), a `data` chunk inside the file, mono or stereo, 8 or 16 bit, 4000 to 96000 Hz, at least one sample, at most one hour and 16 MB. |
+| Sound (`.ogg`) | Vorbis, one stream from the first byte to the last, whole pages in their order, places that only go up, mono or stereo, 4000 to 96000 Hz, at most one hour and 16 MB. The tool does not decode the samples. The decoder of the client does, with its own limit of memory. |
 | Picture (`.png`) | The signature, a header first, a good checksum on every chunk, a size from 1 to 4096 on each side, 8 bit samples with a color type that the client reads (0, 2, 3, 4, 6), no unknown critical chunk, a palette for an indexed picture, picture data, the end chunk last with nothing after it. The tool does not decode the pixels. The decoder of the client does, with its own limits. |
 | Compressed picture (`.dds`) | The signature `DDS `, the header of 124 bytes, the format `DXT1` or `DXT5` (no extra header, no cube map, no volume), sides that are powers of two from 1 to 4096, 1 to 13 levels that fit the sides, and exactly the bytes of the blocks of all the levels after the header: nothing is missing and nothing is left. `tools/dds_encode.py` writes such files. |
-| City (`.sbc`) | Version 6, up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
-| Building (`.sbb`) | Version 6 to 11 (version 11 adds the chunks `ROLE`, `ANCH` and `META`, and only a client of API 2 reads it), a size up to 63 in each axis, up to 256 material names and 256 block names, every cell inside the file, and each block word of a cell a block of the list of the file. |
-| Records (`content/<file>.ini`) | A file of at most 256 KB with sections `[<name>]`. Each section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`. Each type takes its own keys, once each, and keeps every number inside its limit (the tables of `src/common/*_records.c` and `src/common/mod_parts.c`). A value can have a unit: `10s`, `350ms`, `400m/s`, `30cm`, `9g`. A bad section refuses the file, and the tool says which line. A mod with such a file is a world mod and needs `required=yes`. |
-| Block (`.sbl`) | Version 1 or 2, a size from 1 to 16 cells, up to 1024 surfaces and 1024 boxes, degrees, steps and texture slots in range, finite numbers. |
+| City (`.sbc`) | Version 6 or 1006 (version 1006 adds the chunks `RECS`, `ROLE` and `META`), up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
+| Building (`.sbb`) | Version 6 to 10 or 1010 (version 1010 adds the chunks `RECS`, `ROLE`, `ANCH` and `META`, and only a client of API 2 reads it), a size up to 63 in each axis, up to 256 material names and 256 block names, every cell inside the file, and each block word of a cell a block of the list of the file. |
+| Records (`content/<file>.ini`) | A file of at most 256 KB with sections `[<name>]`. Each section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`. Each type takes its own keys, once each, and keeps every number inside its limit (the tables of `src/common/*_records.c` and `src/common/mod_parts.c`). A value can have a unit: `10s`, `350ms`, `400m/s`, `30cm`, `9g`. A bad section refuses the file, and the tool says which line. A mod with such a file is a world mod and needs `required=true`. |
+| Block (`.sbl`) | Version 1, 2 or 1002 (version 1002 adds the chunks `RECS`, `MESH` and `META`), a size from 1 to 16 cells, up to 1024 surfaces and 1024 boxes, degrees, steps and texture slots in range, finite numbers. |
 
 The rules for the map files are in `src/common/map_check.c`. They are as strict as the readers of the game, or stricter (a building must hold every cell that its size says). The 30 blocks, the 29 buildings and the city of the game pass them.
 
 ## New files
 
-A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
+A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav` or `.ogg`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
 
 ## The messages
 
@@ -53,10 +54,10 @@ A line `warning:` names a sound, a texture, a model, an effect, a bullet or an i
 
 ```
 warning: demo.guns: [toy_gun] load_effect: effect "toy_reloa" not found, did you mean "toy_reload"?
-warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav
+warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav or .ogg
 ```
 
-A mod with `unsafe_limits=yes` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=yes` in `overrosa/host.ini`.
+A mod with `unsafe_limits=true` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=true` in `overrosa/host.ini`.
 
 ```
 warning: demo.joke: content/joke.ini:8: [cannon] gun.recoil: "5000" for demo.joke:cannon exceeds the limit (a number from 0 to 1000)
@@ -88,13 +89,46 @@ The source folder holds a `mod.ini` and the files in the folders of the slots (`
 - `files.txt` lists the SHA-256, the size and the path of each file.
 - A mod folder that exists is not replaced unless you give `--force`, and a folder with no `mod.ini` is never removed.
 
-The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has 15 checks.
+The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has the checks.
+
+## A library
+
+A library is a mod with `library=true` in its `mod.ini`. It has parts for other mods, and it is a normal mod in all other ways: records, models, sounds, a version, a hash for each file. Any author can make one.
+
+- It loads when a mod that is there names it in `requires` or `optional`, before that mod. A library can need another library.
+- When no mod needs it, it stays out. The server does not offer it, and there is no message. The Mod Manager does not list it.
+- It counts as one of the 16 mods of a server or of a player when it is in use.
+- `overrosa_pack` checks a library also when no mod needs it.
+
+`overrosa.lib` is the library of OverRosa ([README](../library/overrosa.lib/README.md)). The packages of the server, of the client and of the SDK have it. When your mod needs it and the mods folder does not have it, `pack_mod.py` builds it there.
 
 ## What it does not do yet
 
 - `overrosa_pack` itself does not convert models: `tools/pack_mod.py` does it before the check.
 - It does not pack a `.svmod`. That comes with the Workshop of SubVulpes.
 - It does not unpack an archive. The folder must be a plain folder.
+
+## The names of a map
+
+A shop, a location, a spawn point or a placement names a building of the map. `overrosa_map.exe` lists these names, and it needs no game that runs:
+
+```
+overrosa_map <game folder> [<mod folder>]
+```
+
+`<game folder>` is the folder that holds `data/city.sbc`. Add `<mod folder>` for a mod with a map of its own: its files win. The list has one row for each building:
+
+```
+overrosa:hospital0@196,168              hospital          834, 744      0  100 x 144 m,  5 floors  .area1
+```
+
+1. The name for the key `location`. The part after `@` can stay out when the building stands once on the map, or when you want each one of them.
+2. What the game uses the building for. This word is a name too: `overrosa:hospital`.
+3. The middle, as `x, z` in meters. The key `position` has the same form.
+4. The heading, the size with this heading, and the floors. A turn of 90 changes the width and the depth.
+5. The label, the areas and the points of the building, when it has them. Write them after the name of the building: `overrosa:hospital0.area1`.
+
+The spawn points of the map file come after the buildings. The exit code is 0, or 1 when a file of the map is bad or missing, or 2 for a wrong call.
 
 ## The drop test
 

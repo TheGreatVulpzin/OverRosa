@@ -59,6 +59,11 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_WORLD: return WIRE_WORLD_SIZE;
     case WIRE_TYPE_MARKER: return WIRE_MARKER_SIZE;
     case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
+    case WIRE_TYPE_STATUS: return WIRE_STATUS_SIZE;
+    case WIRE_TYPE_SHOP: return WIRE_SHOP_SIZE;
+    case WIRE_TYPE_TEAM: return WIRE_TEAM_SIZE;
+    case WIRE_TYPE_MISSION: return WIRE_MISSION_SIZE;
+    case WIRE_TYPE_ENTITY_STATE: return WIRE_ENTITY_STATE_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -269,6 +274,28 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_TAG:
         key->index = get16(packet + 6);
         *tenths = get16(packet + 10);
+        return 1;
+    case WIRE_TYPE_STATUS: {
+        const uint32_t seconds = get32(packet + 8);
+
+        key->index = packet[5];
+        *tenths = (seconds < WIRE_STATUS_SECONDS_MAX ? seconds : WIRE_STATUS_SECONDS_MAX) * 10u;
+        return 1;
+    }
+    case WIRE_TYPE_SHOP:
+        /* The part alone: the changes of another shop take the place of the old ones. */
+        key->index = packet[7];
+        return 1;
+    case WIRE_TYPE_TEAM:
+        key->entity = packet[7];
+        key->index = get16(packet + 5);
+        return 1;
+    case WIRE_TYPE_ENTITY_STATE:
+        key->entity = packet[5];
+        key->index = get16(packet + 6);
+        return 1;
+    case WIRE_TYPE_MISSION:
+        key->index = packet[5];
         return 1;
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
@@ -882,6 +909,345 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     if (!get_floats(packet + 9, read.place, 3) || !get_text(packet, length, WIRE_MARKER_SIZE, read.text, sizeof read.text) || !marker_ok(&read))
         return 0;
     *marker = read;
+    return 1;
+}
+
+/* shop: shop (2), part (1). The item has the rows: place (1), flags (1), stock (2), price (4) */
+
+static int shop_ok(const WireShop *shop)
+{
+    int i;
+
+    if (shop->shop == 0 || shop->count < 0 || shop->count > WIRE_SHOP_PART_ROWS)
+        return 0;
+    for (i = 0; i < shop->count; i++) {
+        const WireShopRow *row = &shop->rows[i];
+
+        if (row->place >= WIRE_SHOP_PART_ROWS || (row->flags & ~WIRE_SHOP_FLAGS) != 0 || row->price < 0 || (i > 0 && row->place <= shop->rows[i - 1].place))
+            return 0;
+    }
+    return 1;
+}
+
+size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop)
+{
+    uint8_t rows[WIRE_SHOP_PART_ROWS * WIRE_SHOP_ROW_SIZE];
+    int i;
+
+    if (room < WIRE_SHOP_SIZE || !shop_ok(shop))
+        return 0;
+    put_header(out, WIRE_TYPE_SHOP);
+    put16(out + 5, shop->shop);
+    out[7] = shop->part;
+    if (shop->count == 0)
+        return WIRE_SHOP_SIZE;
+    for (i = 0; i < shop->count; i++) {
+        uint8_t *at = rows + (size_t)i * WIRE_SHOP_ROW_SIZE;
+
+        at[0] = shop->rows[i].place;
+        at[1] = shop->rows[i].flags;
+        put16(at + 2, shop->rows[i].stock);
+        put32(at + 4, (uint32_t)shop->rows[i].price);
+    }
+    return wire_item_add(out, room, WIRE_SHOP_SIZE, WIRE_SHOP_SIZE, WIRE_SHOP_ITEM_ROWS, rows, (size_t)shop->count * WIRE_SHOP_ROW_SIZE);
+}
+
+int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop)
+{
+    WireItems items;
+    WireShop read;
+    const uint8_t *rows;
+    size_t size = 0;
+    int i;
+
+    memset(shop, 0, sizeof *shop);
+    if (!packet_is(packet, length, WIRE_TYPE_SHOP, WIRE_SHOP_SIZE) || !wire_items_read(packet, length, WIRE_SHOP_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.shop = get16(packet + 5);
+    read.part = packet[7];
+    rows = wire_item_find(&items, WIRE_SHOP_ITEM_ROWS, &size);
+    if (rows != NULL) {
+        if (size == 0 || size % WIRE_SHOP_ROW_SIZE != 0 || size > sizeof read.rows / sizeof read.rows[0] * WIRE_SHOP_ROW_SIZE)
+            return 0;
+        read.count = (int)(size / WIRE_SHOP_ROW_SIZE);
+    }
+    for (i = 0; i < read.count; i++) {
+        const uint8_t *at = rows + (size_t)i * WIRE_SHOP_ROW_SIZE;
+
+        read.rows[i].place = at[0];
+        read.rows[i].flags = at[1];
+        read.rows[i].stock = get16(at + 2);
+        read.rows[i].price = (int32_t)get32(at + 4);
+    }
+    if (!shop_ok(&read))
+        return 0;
+    *shop = read;
+    return 1;
+}
+
+/* team: team (2), part (1). One item has the value of the part */
+
+static int team_ok(const WireTeam *team)
+{
+    static const float none[2] = {0.0f, 0.0f};
+    int i;
+
+    if (team->team >= WIRE_TEAMS || team->part >= WIRE_TEAM_PARTS || (team->has_value != 0 && team->has_value != 1))
+        return 0;
+    for (i = 0; i < 2; i++)
+        if (!(team->base[i] >= -WIRE_PLACE_MAX && team->base[i] <= WIRE_PLACE_MAX))
+            return 0;
+    if ((!team->has_value || team->part != WIRE_TEAM_BASE) && memcmp(team->base, none, sizeof none) != 0)
+        return 0;
+    return team->has_value && team->part == WIRE_TEAM_PRICE ? team->price >= 0 : team->price == 0;
+}
+
+size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team)
+{
+    uint8_t value[8];
+
+    if (room < WIRE_TEAM_SIZE || !team_ok(team))
+        return 0;
+    put_header(out, WIRE_TYPE_TEAM);
+    put16(out + 5, team->team);
+    out[7] = team->part;
+    if (!team->has_value)
+        return WIRE_TEAM_SIZE;
+    if (team->part == WIRE_TEAM_BASE) {
+        put_floats(value, team->base, 2);
+        return wire_item_add(out, room, WIRE_TEAM_SIZE, WIRE_TEAM_SIZE, WIRE_TEAM_ITEM_BASE, value, 8);
+    }
+    put32(value, (uint32_t)team->price);
+    return wire_item_add(out, room, WIRE_TEAM_SIZE, WIRE_TEAM_SIZE, WIRE_TEAM_ITEM_PRICE, value, 4);
+}
+
+int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team)
+{
+    WireItems items;
+    WireTeam read;
+    const uint8_t *base, *price;
+    size_t base_size = 0, price_size = 0;
+
+    memset(team, 0, sizeof *team);
+    if (!packet_is(packet, length, WIRE_TYPE_TEAM, WIRE_TEAM_SIZE) || !wire_items_read(packet, length, WIRE_TEAM_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.team = get16(packet + 5);
+    read.part = packet[7];
+    base = wire_item_find(&items, WIRE_TEAM_ITEM_BASE, &base_size);
+    price = wire_item_find(&items, WIRE_TEAM_ITEM_PRICE, &price_size);
+    if ((base != NULL && (read.part != WIRE_TEAM_BASE || base_size != 8 || !get_floats(base, read.base, 2))) ||
+        (price != NULL && (read.part != WIRE_TEAM_PRICE || price_size != 4)))
+        return 0;
+    if (price != NULL)
+        read.price = (int32_t)get32(price);
+    read.has_value = base != NULL || price != NULL;
+    if (!team_ok(&read))
+        return 0;
+    *team = read;
+    return 1;
+}
+
+/* entity state: entity (1), index (2), own states (4), states of the game (1) */
+
+static int entity_state_ok(const WireEntityState *state)
+{
+    return (state->entity == WIRE_LOOK_ITEM || state->entity == WIRE_LOOK_OBJECT) && state->index < WIRE_LOOK_INDEX_MAX &&
+           (state->game & ~WIRE_ENTITY_STATE_FLAGS) == 0;
+}
+
+size_t wire_entity_state_write(uint8_t *out, size_t room, const WireEntityState *state)
+{
+    if (room < WIRE_ENTITY_STATE_SIZE || !entity_state_ok(state))
+        return 0;
+    put_header(out, WIRE_TYPE_ENTITY_STATE);
+    out[5] = state->entity;
+    put16(out + 6, state->index);
+    put32(out + 8, state->own);
+    out[12] = state->game;
+    return WIRE_ENTITY_STATE_SIZE;
+}
+
+int wire_entity_state_read(const uint8_t *packet, size_t length, WireEntityState *state)
+{
+    WireEntityState read;
+
+    memset(state, 0, sizeof *state);
+    if (!packet_is(packet, length, WIRE_TYPE_ENTITY_STATE, WIRE_ENTITY_STATE_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.entity = packet[5];
+    read.index = get16(packet + 6);
+    read.own = get32(packet + 8);
+    read.game = packet[12];
+    if (!entity_state_ok(&read))
+        return 0;
+    *state = read;
+    return 1;
+}
+
+/* mission: slot (1), mission (2). The items have the rest */
+
+static int mission_ok(const WireMission *m)
+{
+    static const WireMission empty = {0};
+    int i;
+
+    if (m->slot >= WIRE_MISSION_SLOTS)
+        return 0;
+    if (m->mission == WIRE_NO_MISSION) {
+        WireMission rest = *m;
+
+        rest.slot = 0;
+        rest.mission = 0;
+        return memcmp(&rest, &empty, sizeof rest) == 0;
+    }
+    if ((m->flags & ~WIRE_MISSION_FLAGS) != 0 || m->objective_count < 0 || m->objective_count > WIRE_MISSION_OBJECTIVES ||
+        ((m->flags & WIRE_MISSION_HAS_END) == 0 && m->end != 0) || ((m->flags & WIRE_MISSION_HAS_PARTNER) == 0 && m->partner != 0) ||
+        ((m->flags & WIRE_MISSION_HAS_ITEM) == 0 && m->item != 0) || m->reward > INT32_MAX || m->money > INT32_MAX || m->end > INT32_MAX)
+        return 0;
+    for (i = 0; i < m->objective_count; i++)
+        if ((m->objectives[i].flags & ~WIRE_OBJECTIVE_FLAGS) != 0 || m->objectives[i].goal < 1 || m->objectives[i].goal > INT32_MAX ||
+            m->objectives[i].progress > m->objectives[i].goal)
+            return 0;
+    return 1;
+}
+
+/* Add a text as an item. An empty text adds nothing. */
+static size_t add_mission_text(uint8_t *out, size_t room, size_t length, uint8_t id, const char *text, size_t size)
+{
+    const size_t n = strnlen(text, size);
+
+    if (length == 0 || n == 0)
+        return length;
+    return n < size ? wire_item_add(out, room, length, WIRE_MISSION_SIZE, id, text, n) : 0;
+}
+
+static int get_mission_text(const WireItems *items, uint8_t id, char *text, size_t size)
+{
+    size_t n = 0;
+    const uint8_t *value = wire_item_find(items, id, &n);
+
+    if (value == NULL)
+        return 1;
+    if (n == 0 || n >= size || memchr(value, 0, n) != NULL)
+        return 0;
+    memcpy(text, value, n);
+    return 1;
+}
+
+size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *m)
+{
+    uint8_t value[WIRE_MISSION_OBJECTIVES * WIRE_MISSION_OBJECTIVE_SIZE];
+    size_t length = WIRE_MISSION_SIZE;
+    int i;
+
+    if (room < WIRE_MISSION_SIZE || !mission_ok(m))
+        return 0;
+    put_header(out, WIRE_TYPE_MISSION);
+    out[5] = m->slot;
+    put16(out + 6, m->mission);
+    if (m->mission == WIRE_NO_MISSION)
+        return length;
+    value[0] = m->role;
+    value[1] = m->flags;
+    put16(value + 2, m->partner);
+    put16(value + 4, m->item);
+    put32(value + 6, m->reward);
+    put32(value + 10, m->money);
+    put32(value + 14, m->end);
+    length = wire_item_add(out, room, length, WIRE_MISSION_SIZE, WIRE_MISSION_ITEM_DETAILS, value, WIRE_MISSION_DETAILS_SIZE);
+    for (i = 0; i < m->objective_count; i++) {
+        uint8_t *at = value + i * WIRE_MISSION_OBJECTIVE_SIZE;
+
+        at[0] = m->objectives[i].flags;
+        put32(at + 1, m->objectives[i].progress);
+        put32(at + 5, m->objectives[i].goal);
+    }
+    if (length != 0 && m->objective_count > 0)
+        length = wire_item_add(out, room, length, WIRE_MISSION_SIZE, WIRE_MISSION_ITEM_OBJECTIVES, value, (size_t)m->objective_count * WIRE_MISSION_OBJECTIVE_SIZE);
+    length = add_mission_text(out, room, length, WIRE_ITEM_TEXT, m->location, sizeof m->location);
+    length = add_mission_text(out, room, length, WIRE_MISSION_ITEM_DESTINATION, m->destination, sizeof m->destination);
+    return add_mission_text(out, room, length, WIRE_MISSION_ITEM_DESCRIPTION, m->description, sizeof m->description);
+}
+
+int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission)
+{
+    WireItems items;
+    WireMission read;
+    const uint8_t *details, *objectives;
+    size_t details_size = 0, size = 0;
+    int i;
+
+    memset(mission, 0, sizeof *mission);
+    if (!packet_is(packet, length, WIRE_TYPE_MISSION, WIRE_MISSION_SIZE) || !wire_items_read(packet, length, WIRE_MISSION_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.slot = packet[5];
+    read.mission = get16(packet + 6);
+    details = wire_item_find(&items, WIRE_MISSION_ITEM_DETAILS, &details_size);
+    objectives = wire_item_find(&items, WIRE_MISSION_ITEM_OBJECTIVES, &size);
+    if ((details == NULL) != (read.mission == WIRE_NO_MISSION) || (details != NULL && details_size != WIRE_MISSION_DETAILS_SIZE) ||
+        (objectives != NULL && (size == 0 || size % WIRE_MISSION_OBJECTIVE_SIZE != 0 || size > sizeof read.objectives / sizeof read.objectives[0] * WIRE_MISSION_OBJECTIVE_SIZE)))
+        return 0;
+    if (details != NULL) {
+        read.role = details[0];
+        read.flags = details[1];
+        read.partner = get16(details + 2);
+        read.item = get16(details + 4);
+        read.reward = get32(details + 6);
+        read.money = get32(details + 10);
+        read.end = get32(details + 14);
+    }
+    read.objective_count = (int)(size / WIRE_MISSION_OBJECTIVE_SIZE);
+    for (i = 0; i < read.objective_count; i++) {
+        const uint8_t *at = objectives + i * WIRE_MISSION_OBJECTIVE_SIZE;
+
+        read.objectives[i].flags = at[0];
+        read.objectives[i].progress = get32(at + 1);
+        read.objectives[i].goal = get32(at + 5);
+    }
+    if (!get_mission_text(&items, WIRE_ITEM_TEXT, read.location, sizeof read.location) ||
+        !get_mission_text(&items, WIRE_MISSION_ITEM_DESTINATION, read.destination, sizeof read.destination) ||
+        !get_mission_text(&items, WIRE_MISSION_ITEM_DESCRIPTION, read.description, sizeof read.description) || !mission_ok(&read))
+        return 0;
+    *mission = read;
+    return 1;
+}
+
+/* status: slot (1), status (2), seconds (4) */
+
+static int status_ok(const WireStatus *status)
+{
+    return status->seconds <= WIRE_STATUS_SECONDS_MAX && (status->status != 0 || status->seconds == 0);
+}
+
+size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status)
+{
+    if (room < WIRE_STATUS_SIZE || !status_ok(status))
+        return 0;
+    put_header(out, WIRE_TYPE_STATUS);
+    out[5] = status->slot;
+    put16(out + 6, status->status);
+    put32(out + 8, status->seconds);
+    return WIRE_STATUS_SIZE;
+}
+
+int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status)
+{
+    WireStatus read;
+
+    memset(status, 0, sizeof *status);
+    if (!packet_is(packet, length, WIRE_TYPE_STATUS, WIRE_STATUS_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.slot = packet[5];
+    read.status = get16(packet + 6);
+    read.seconds = get32(packet + 8);
+    if (!status_ok(&read))
+        return 0;
+    *status = read;
     return 1;
 }
 

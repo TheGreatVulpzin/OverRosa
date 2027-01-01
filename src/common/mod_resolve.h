@@ -24,7 +24,6 @@
 #include "mod_records.h"
 
 #define MOD_PARENT_LEVELS 4
-#define MOD_SECTIONS_MAX 8192 /* of all the mods together */
 
 typedef struct ModResolveInput {
     const ModPackage *const *packages; /* in the order of the load (mod_package_order), with the values of the options */
@@ -47,7 +46,7 @@ typedef struct ModResolvedRecord {
     const char *tags; /* "mod:tag,mod:tag", or an empty text */
     const char *text; /* the section, with its header, its type and its keys. The keys of a script (x.<name>) are not in it */
     size_t length;
-    int unsafe; /* 1: a mod with unsafe_limits=yes made the record or changed it, so its values can be past the limits */
+    int unsafe; /* 1: a mod with unsafe_limits=true made the record or changed it, so its values can be past the limits */
 } ModResolvedRecord;
 
 typedef struct ModTexts {

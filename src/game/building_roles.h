@@ -1,4 +1,4 @@
-/* The role of each building of the city: the label, the title and the named points that a building file of version 11 gives
+/* The role of each building of the city: the label, the title and the named points that a building file of version 1010 gives
  * (slice S5b of docs/modular.md). The table lives apart from the city record, so the record keeps the layout of the original
  * game. A building with no role has the default of its kind. */
 #ifndef SR_BUILDING_ROLES_H
@@ -9,9 +9,9 @@
 /* Forget every role. createlevel calls it before it places the buildings. */
 void building_roles_clear(void);
 
-/* Keep the role and the points of the chunks for the building with this number in the city. A building with no role in the
- * chunks is not kept. */
-void building_roles_set(int building, const BuildingChunks *chunks);
+/* Keep the role and the points of the chunks for the building with this number in the city. The role can be the one of the city file. A building
+ * with no role (NULL) is not kept. */
+void building_roles_set(int building, const BuildingRole *role, const BuildingChunks *chunks);
 
 /* The role of a building, or NULL. */
 const BuildingRole *building_role(int building);
@@ -19,6 +19,8 @@ const BuildingRole *building_role(int building);
 /* The label of the shop of a building: its role label, else the default label of its kind ("gun" for a gun store, "cars" for a
  * car market, "clothes" for a clothes shop), else "". "kind" is the building type of the city record. */
 const char *building_shop_label(int building, int building_type);
+/* The default label of a kind, or "". */
+const char *building_type_label(int building_type);
 
 /* The most rows of the shop of a building: the role value (when it is above 0), else "default_rows". */
 int building_shop_rows(int building, int default_rows);

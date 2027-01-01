@@ -279,7 +279,7 @@ def write_mods(folder, mods):
             target = folder / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (folder / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n", encoding="ascii")
+        (folder / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n", encoding="ascii")
 
 
 # ---- the server ----

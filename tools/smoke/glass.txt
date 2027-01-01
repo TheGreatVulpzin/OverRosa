@@ -1,0 +1,24 @@
+# A blast breaks the windows of a building and of a car in the Demo, as the player sees it. The step glass writes in the log how many are whole:
+# near_30m goes from 48 to 6. Build the mod first, as explosion_types.txt says, and run:
+#   python -I tools/smoke_script.py tools/smoke/glass.txt --game work/orig_game --files work/boom_files
+
+click Demo
+wait 60
+teleport 0 0 -10
+wait 40
+keys 1 4
+look 30 0
+wait 100
+glass
+place demo.explosions:charge_barrel 14 0 0 0
+wait 60
+shot before
+destroy
+wait 15
+shot break
+wait 30
+shot fall
+wait 200
+shot after
+glass
+leave

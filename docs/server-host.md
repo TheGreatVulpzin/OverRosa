@@ -9,7 +9,7 @@ The game server (`opensubrosa_server.exe`) runs the host module (`host.md`). A s
 3. Start the server. The log (`server.log`) says `OverRosa: the host runs on port <port> (UDP and TCP)`, how many mods it found, and why it left a mod out.
 4. Open the game port for UDP and for TCP. The HTTP service of the offer and the files uses the TCP port with the same number.
 
-Without the folder `overrosa/mods` the host is off, the log says so, and the server runs as before.
+Without the folder `overrosa/mods`, or with only a library in it (`library=true`) and no `overrosa/host.ini`, the host is off, the log says so, and the server runs as before.
 
 Optional files in `overrosa/`:
 
@@ -35,7 +35,7 @@ The server also checks every file of every mod with the rules that the client us
 | `refusal` | plain text, at most 128 characters | The reason that a refused client sees. |
 | `connections` | 1 to 256 (default 64) | The most HTTP connections at the same time. |
 | `connections_per_ip` | 1 to 256 (default 16) | The most HTTP connections from one IP address. |
-| `allow_unsafe_limits` | `yes`, `no` (default) | `yes`: the server takes a mod with `unsafe_limits=yes` in its `mod.ini`. Such a mod can throw players out of the city or kill them with one shot. With `no` the mod stays out, and the log says so. |
+| `allow_unsafe_limits` | `true`, `false` (default) | `true`: the server takes a mod with `unsafe_limits=true` in its `mod.ini`. Such a mod can throw players out of the city or kill them with one shot. With `false` the mod stays out, and the log says so. |
 | `welcome_sound` | a key `<mod id>:<name>` | A new sound of a mod that each client hears 2 seconds after it joins the game. |
 | `welcome_message` | printable ASCII, at most 47 characters | A message on the screen of each client for 8 seconds. |
 | `welcome_icon` | a key `<mod id>:<name>` | A new picture of a mod as an icon, for 8 seconds. |
@@ -64,7 +64,7 @@ The section is the id of the mod. The file is outside the folder of the mod, so 
 
 ## The map of a mod
 
-A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=yes` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
+A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=true` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
 
 - **The server loads the files of the mods.** Before the game reads its map, the server sets the mods of `overrosa/mods` as the mod layer of the game (`overrosa_server_prepare_world`), in the order of the offer. The city, the buildings and the blocks of a later mod replace the ones of the game and the ones of an earlier mod. The log says `the mod <id> brings map files` and `Level: <n> intersections, <n> streets, <n> buildings.`.
 - **A client with OverRosa loads the same files.** It takes them from the offer, in the same order, and puts its own city back when it leaves.

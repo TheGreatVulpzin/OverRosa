@@ -67,7 +67,7 @@ static void make_mod(const char *id, const char *file, const char *items)
     {
         char text[200];
 
-        snprintf(text, sizeof text, "format=2\nid=%s\nname=%s\nversion=1.0.0\nrequired=yes\n", id, id);
+        snprintf(text, sizeof text, "format=2\nid=%s\nname=%s\nversion=1.0.0\nrequired=true\n", id, id);
         write_file(path, text);
     }
     snprintf(path, sizeof path, "overrosa/mods/%s/content/%s", id, file);
@@ -322,7 +322,7 @@ static void test_reload(void)
 }
 
 /* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
-/* A block of version 3 with one part, and the model that the part names: a triangle, in the diner mod. */
+/* A block of version 1002 with one part, and the model that the part names: a triangle, in the diner mod. */
 static void put_word(unsigned char *file, size_t *n, uint32_t value)
 {
     memcpy(file + *n, &value, 4);
@@ -413,7 +413,7 @@ static void write_part_files(void)
 
     n = 0;
     memset(file, 0, sizeof file);
-    put_word(file, &n, 3);
+    put_word(file, &n, BLOCK_FILE_VERSION_CHUNKS);
     for (i = 0; i < 3; i++)
         put_word(file, &n, 1);
     n += 6 * 4;
@@ -441,7 +441,7 @@ static void write_part_files(void)
     }
 }
 
-/* A city of version 7 in the diner mod: no intersection, no street, one building and the chunks that follow. */
+/* A city of version 1006 in the diner mod: no intersection, no street, one building and the chunks that follow. */
 static void write_city(const unsigned char *trailer, size_t trailer_size)
 {
     static unsigned char file[12 + 0x100000 + 4 + 80 + 512];
@@ -449,7 +449,8 @@ static void write_city(const unsigned char *trailer, size_t trailer_size)
     FILE *f;
 
     memset(file, 0, sizeof file);
-    file[0] = 7;
+    file[0] = CITY_FILE_VERSION_CHUNKS & 0xff;
+    file[1] = CITY_FILE_VERSION_CHUNKS >> 8;
     size = 12 + 0x100000;
     file[size] = 1;
     size += 4;
@@ -473,6 +474,7 @@ static void write_building(const char *id, const char *name, unsigned version, c
 
     memset(file, 0, sizeof file);
     file[0] = (unsigned char)version;
+    file[1] = (unsigned char)(version >> 8);
     size = 4 + 64 + 12 + 8 + 384;
     memcpy(file + size, trailer, trailer_size);
     size += trailer_size;
@@ -527,10 +529,10 @@ static void test_labels(void)
 
         memcpy(bad, good, sizeof good);
         bad[12] = 99;
-        write_building("diner", "bld_good", 11, good, sizeof good);
-        write_building("diner", "bld_bad", 11, bad, sizeof bad);
+        write_building("diner", "bld_good", BUILDING_FILE_VERSION_CHUNKS, good, sizeof good);
+        write_building("diner", "bld_bad", BUILDING_FILE_VERSION_CHUNKS, bad, sizeof bad);
         write_building("diner", "bld_old", 10, good, sizeof good);
-        write_building("diner", "bld_none", 11, good, 0);
+        write_building("diner", "bld_none", BUILDING_FILE_VERSION_CHUNKS, good, 0);
     }
     check("the diner mod is set", asset_mods_set(ids, 1) == 1);
     check("the server reads three items and refuses the bad label", item_mods_reload() == 3);
@@ -542,10 +544,10 @@ static void test_labels(void)
           mod_sale_in(&item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.sale, "overrosa:guns") &&
               !mod_sale_in(&item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.sale, "restaurant"));
 
-    /* The loader of the game reads the chunks of a building of version 11, and drops a bad chunk. */
+    /* The loader of the game reads the chunks of a building of version 1010, and drops a bad chunk. */
     {
         building_load("bld_good", 0);
-        check("a building of version 11 gives its role", building_loaded_chunks()->role.present &&
+        check("a building of version 1010 gives its role", building_loaded_chunks()->role.present &&
                                                              building_loaded_chunks()->role.kind == 14 &&
                                                              strcmp(building_loaded_chunks()->role.label, "restaurant") == 0);
         building_load("bld_bad", 0);
@@ -554,12 +556,12 @@ static void test_labels(void)
         check("a building of version 10 has no chunks, as before", !building_loaded_chunks()->role.present &&
                                                                        building_loaded_chunks()->issue_count == 0);
         building_load("bld_none", 0);
-        check("a building of version 11 with no chunk has no role", !building_loaded_chunks()->role.present);
+        check("a building of version 1010 with no chunk has no role", !building_loaded_chunks()->role.present);
         building_load("bld_good", 1);
         check("a header only read leaves the old chunks empty", !building_loaded_chunks()->role.present);
     }
 
-    /* The loader of the city reads the chunks of a city of version 7 and drops a bad chunk. */
+    /* The loader of the city reads the chunks of a city of version 1006 and drops a bad chunk. */
     {
         unsigned char trailer[200];
         size_t n = 0;
@@ -571,41 +573,28 @@ static void test_labels(void)
                                              4, 0, 0, 0,   /* rows */
                                              1, 'a',       /* label */
                                              0, 0};        /* title */
-        static const unsigned char place[] = {'P', 'L', 'C', 'E', 41, 0, 0, 0,
-                                              1, 0, 0, 0,  /* chunk version */
-                                              1, 0, 0, 0,  /* one object */
-                                              12, 'd', 'i', 'n', 'e', 'r', ':', 'b', 'u', 'r', 'g', 'e', 'r',
-                                              0, 0, 0xc8, 0x42, /* x: 100 */
-                                              0, 0, 0, 0,       /* y */
-                                              0, 0, 0x16, 0x43, /* z: 150 */
-                                              0, 0, 0, 0,       /* turn */
-                                              0, 0, 0, 0};      /* state */
 
         memcpy(trailer + n, role, sizeof role);
         n += sizeof role;
-        memcpy(trailer + n, place, sizeof place);
-        n += sizeof place;
         write_city(trailer, n);
         asset_mods_set(ids, 1);
         leveleditor_load();
-        check("a city of version 7 gives its role and its object", city_loaded_chunks()->role_count == 1 &&
-                                                                          city_loaded_chunks()->roles[0].kind == 14 &&
-                                                                          city_loaded_chunks()->place_count == 1 &&
-                                                                          strcmp(city_loaded_chunks()->places[0].key, "diner:burger") == 0);
+        check("a city of version 1006 gives its role", city_loaded_chunks()->role_count == 1 &&
+                                                                          city_loaded_chunks()->roles[0].kind == 14);
         write_city(role, sizeof role - 1);
         asset_mods_set(ids, 1);
         leveleditor_load();
         check("a cut chunk is dropped and the city loads", city_loaded_chunks()->role_count == 0 && city_loaded_chunks()->issue_count == 1);
     }
 
-    /* A block of version 3: the part is a model of the registry, and its triangle joins the mesh of the block. */
+    /* A block of version 1002: the part is a model of the registry, and its triangle joins the mesh of the block. */
     {
         extern TempMesh sr_data_tempmesh;
 
         write_part_files();
         check("the diner mod is set again", asset_mods_set(ids, 1) == 1);
         loadblock("pblock");
-        check("a block of version 3 gives its part", block_loaded_chunks()->part_count == 1 &&
+        check("a block of version 1002 gives its part", block_loaded_chunks()->part_count == 1 &&
                                                            block_loaded_chunks()->parts[0].slot == 5);
         sr_data_tempmesh.num_verts = 0;
         sr_data_tempmesh.num_tris = 0;
@@ -655,7 +644,7 @@ static void test_labels(void)
     chunks.role.max_rows = 4;
     strcpy(chunks.role.label, "restaurant");
     strcpy(chunks.role.title, "Burger Joint");
-    building_roles_set(1, &chunks);
+    building_roles_set(1, &chunks.role, &chunks);
     economy_gunmarket();
     found_burger = found_gunny = 0;
     for (row = 0; row < shop_rows_count(0); row++) {

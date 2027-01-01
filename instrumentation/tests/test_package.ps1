@@ -33,7 +33,9 @@ try {
     $launcher = [IO.File]::ReadAllText((Join-Path $repo 'tools\launcher\Launcher.cs'))
     $list = [regex]::Match($launcher, '(?s)string\[\] UpdateFiles\s*=\s*\{(.*?)\}').Groups[1].Value
     $names = @([regex]::Matches($list, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
-    Assert ($archive.Entries.Count -eq 14) 'Expected nine root files and five data files.'
+    $libraryEntries = @($archive.Entries | Where-Object { $_.FullName.StartsWith("OverRosa-server-$version/overrosa/mods/overrosa.lib/") })
+    Assert ($libraryEntries.Name -ccontains 'mod.ini' -and $libraryEntries.Name -ccontains 'effects.ini') 'The package must have the library overrosa.lib.'
+    Assert ($archive.Entries.Count -eq 14 + $libraryEntries.Count) 'Expected nine root files, five data files and the library.'
     Assert ($null -eq $archive.GetEntry("OverRosa-server-$version/config.txt")) 'The package must not include config.txt.'
     $executables = @($archive.Entries | Where-Object { $_.Name.EndsWith('.exe') } | ForEach-Object Name | Sort-Object)
     $expectedExecutables = @('opensubrosa_server.exe', 'opensubrosa_server_record.exe', 'opensubrosa_launcher.exe') | Sort-Object
@@ -41,7 +43,7 @@ try {
     foreach ($entry in $archive.Entries) {
         $relative = $entry.FullName.Substring("OverRosa-server-$version/".Length)
         Assert ($entry.Name -cin $names -or $relative -ceq 'readme.txt' -or
-            $relative.StartsWith('data/')) "Unexpected zip entry: $relative"
+            $relative.StartsWith('data/') -or $relative.StartsWith('overrosa/mods/overrosa.lib/')) "Unexpected zip entry: $relative"
         Write-Host "ZIP: $($entry.FullName) ($($entry.Length) bytes)"
     }
     foreach ($name in $names) {

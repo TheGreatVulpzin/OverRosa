@@ -16,6 +16,7 @@ typedef struct UnitForm {
 /* The game has 60 ticks in one second. The first form of a unit is the one of the messages. */
 static const UnitForm forms[] = {
     {MOD_UNIT_TIME, "s", 60, 1},    {MOD_UNIT_TIME, "ms", 60, 1000},   {MOD_UNIT_TIME, "min", 3600, 1}, {MOD_UNIT_TIME, "h", 216000, 1},
+    {MOD_UNIT_TIME, "d", MOD_TICKS_DAY, 1},
     {MOD_UNIT_SPEED, "m/s", 1, 60}, {MOD_UNIT_SPEED, "km/h", 1, 216},  {MOD_UNIT_LENGTH, "m", 1, 1},    {MOD_UNIT_LENGTH, "cm", 1, 100},
     {MOD_UNIT_MASS, "kg", 1, 1},    {MOD_UNIT_MASS, "g", 1, 1000},     {MOD_UNIT_ANGLE, "deg", 1, 1},
 };
@@ -83,9 +84,152 @@ int mod_read_vec3(const char *text, ModUnit unit, double min, double max, float 
     return 1;
 }
 
-int mod_yes_no(const char *text)
+/* The part of a text before a mark, with no spaces around it. "at" goes past the mark, or to the end of the text. Return 0 for a part that is too long. */
+static int next_part(const char **at, const char *mark, char *out, size_t size)
 {
-    return mod_name_equal(text, "yes") ? 1 : mod_name_equal(text, "no") ? 0 : -1;
+    const char *start = skip_space(*at), *stop = strstr(start, mark);
+    size_t n = stop != NULL ? (size_t)(stop - start) : strlen(start);
+
+    *at = stop != NULL ? stop + strlen(mark) : start + n;
+    while (n > 0 && (start[n - 1] == ' ' || start[n - 1] == '\t'))
+        n--;
+    if (n >= size)
+        return 0;
+    memcpy(out, start, n);
+    out[n] = 0;
+    return 1;
+}
+
+#define PART_SIZE 96
+
+int mod_read_range(const char *text, ModUnit unit, double min, double max, ModRange *out)
+{
+    char low[PART_SIZE];
+    const char *at = text;
+    double from, to;
+
+    if (!next_part(&at, "..", low, sizeof low) || !mod_read_number(low, unit, min, max, &from))
+        return 0;
+    to = from;
+    if (strstr(text, "..") != NULL && (!mod_read_number(skip_space(at), unit, min, max, &to) || from > to))
+        return 0;
+    out->low = (float)from;
+    out->high = (float)to;
+    return 1;
+}
+
+int mod_read_curve(const char *text, ModUnit unit, double min, double max, ModCurve *out)
+{
+    ModCurve curve = {0};
+    char one[PART_SIZE];
+    int more = 1;
+
+    while (more) {
+        more = strchr(text, '>') != NULL;
+        if (curve.count == MOD_CURVE_MAX || !next_part(&text, ">", one, sizeof one) ||
+            !mod_read_range(one, unit, min, max, &curve.values[curve.count++]))
+            return 0;
+    }
+    *out = curve;
+    return 1;
+}
+
+static int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+int mod_read_color(const char *text, int parts, float *out)
+{
+    float color[4];
+    int i;
+
+    if (parts < 1 || parts > 4)
+        return 0;
+    if (text[0] == '#') {
+        if (strlen(text) != (size_t)parts * 2 + 1)
+            return 0;
+        for (i = 0; i < parts; i++) {
+            const int high = hex_digit(text[1 + i * 2]), low = hex_digit(text[2 + i * 2]);
+
+            if (high < 0 || low < 0)
+                return 0;
+            color[i] = (float)(high * 16 + low) / 255.0f;
+        }
+    } else {
+        for (i = 0; i < parts; i++) {
+            char one[PART_SIZE];
+            const int more = strchr(text, ',') != NULL;
+            double number;
+
+            if (more != (i < parts - 1) || !next_part(&text, ",", one, sizeof one) || !mod_read_number(one, MOD_UNIT_NONE, 0.0, 1.0, &number))
+                return 0;
+            color[i] = (float)number;
+        }
+    }
+    memcpy(out, color, (size_t)parts * sizeof(float));
+    return 1;
+}
+
+static int read_colors(const char *text, ModColors *out)
+{
+    ModColors colors = {0};
+    char one[PART_SIZE];
+    int more = 1;
+
+    while (more) {
+        more = strchr(text, '>') != NULL;
+        if (colors.count == MOD_CURVE_MAX || !next_part(&text, ">", one, sizeof one) || !mod_read_color(one, 3, colors.values[colors.count++]))
+            return 0;
+    }
+    *out = colors;
+    return 1;
+}
+
+float mod_range_at(const ModRange *range, float chance)
+{
+    return range->low + (range->high - range->low) * chance;
+}
+
+/* The two values around a part of a life. Return how far it is from the first to the second. */
+static float curve_place(int count, float part, int *first)
+{
+    const float place = (part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part) * (float)(count - 1);
+
+    *first = (int)place < count - 2 ? (int)place : count - 2;
+    return place - (float)*first;
+}
+
+float mod_curve_at(const ModCurve *curve, float part, float chance)
+{
+    float at, low;
+    int i;
+
+    if (curve->count < 2)
+        return curve->count == 1 ? mod_range_at(&curve->values[0], chance) : 0.0f;
+    at = curve_place(curve->count, part, &i);
+    low = mod_range_at(&curve->values[i], chance);
+    return low + (mod_range_at(&curve->values[i + 1], chance) - low) * at;
+}
+
+void mod_colors_at(const ModColors *colors, float part, float out[3])
+{
+    float at;
+    int i, k;
+
+    if (colors->count < 2) {
+        for (k = 0; k < 3; k++)
+            out[k] = colors->count == 1 ? colors->values[0][k] : 1.0f;
+        return;
+    }
+    at = curve_place(colors->count, part, &i);
+    for (k = 0; k < 3; k++)
+        out[k] = colors->values[i][k] + (colors->values[i + 1][k] - colors->values[i][k]) * at;
+}
+
+int mod_bool(const char *text)
+{
+    return mod_name_equal(text, "true") ? 1 : mod_name_equal(text, "false") ? 0 : -1;
 }
 
 static int find_word(const char *const *words, const char *text)
@@ -96,6 +240,11 @@ static int find_word(const char *const *words, const char *text)
         if (mod_name_equal(words[i], text))
             return i;
     return -1;
+}
+
+int mod_key_is_word(const ModKey *key, const char *text)
+{
+    return key->words != NULL && find_word(key->words, text) >= 0;
 }
 
 static int count_words(const char *const *words)
@@ -119,7 +268,17 @@ static int text_ok(const char *text, size_t size)
     return 1;
 }
 
-/* A list of names or of words. The field gets "a,b,c" with no spaces, and an empty text for "none". */
+/* The name of a file. A dot in the name is an extension that the author wrote. The id of a mod can have one. */
+static int file_ok(const ModKey *key, const char *value)
+{
+    const char *colon = (key->flags & MOD_KEY_OWN) == 0 ? strchr(value, ':') : NULL;
+
+    if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0)
+        return mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) >= 0;
+    return (colon != NULL ? mod_ref_ok(value) : mod_name_ok(value)) && strchr(colon != NULL ? colon + 1 : value, '.') == NULL;
+}
+
+/* A list of names, of files or of words. The field gets "a,b,c" with no spaces, and an empty text for "none". */
 static int read_list(const ModKey *key, char *out, const char *value)
 {
     char one[MOD_REF_SIZE];
@@ -131,10 +290,11 @@ static int read_list(const ModKey *key, char *out, const char *value)
     out[0] = 0;
     if (length == 0 || value[length - 1] == ',')
         return 0;
-    if (key->kind == MOD_KEY_NAMES && mod_name_equal(value, MOD_NONE))
+    if ((key->kind == MOD_KEY_NAMES || (key->flags & MOD_KEY_HIDE) != 0) && mod_name_equal(value, MOD_NONE))
         return 1;
     while (mod_list_next(&at, one, sizeof one)) {
         const char *text = one;
+        char plain[MOD_REF_SIZE];
         size_t n;
 
         if (key->kind == MOD_KEY_WORDS) {
@@ -143,8 +303,13 @@ static int read_list(const ModKey *key, char *out, const char *value)
             if (word < 0)
                 return 0;
             text = key->words[word];
-        } else if (!mod_ref_ok(one)) {
-            return 0;
+        } else if (key->kind == MOD_KEY_FILES) {
+            if (!file_ok(key, one))
+                return 0;
+        } else {
+            strcpy(plain, one);
+            if (((key->flags & MOD_KEY_WEIGHT) != 0 && mod_name_weight(plain) == 0) || !mod_ref_ok(plain))
+                return 0;
         }
         n = strlen(text);
         if (++count > (int)key->max || used + n + 2 > key->size)
@@ -317,8 +482,16 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         memcpy(field, out, sizeof out);
         return 1;
     }
-    case MOD_KEY_YES_NO:
-        k = mod_yes_no(value);
+    case MOD_KEY_RANGE:
+        return mod_read_range(value, key->unit, key->min, key->max, (ModRange *)field);
+    case MOD_KEY_CURVE:
+        return mod_read_curve(value, key->unit, key->min, key->max, (ModCurve *)field);
+    case MOD_KEY_COLOR:
+        return mod_read_color(value, 3, (float *)field);
+    case MOD_KEY_COLORS:
+        return read_colors(value, (ModColors *)field);
+    case MOD_KEY_BOOL:
+        k = mod_bool(value);
         if (k < 0)
             return 0;
         *(int *)field = k;
@@ -331,6 +504,7 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         return 1;
     case MOD_KEY_WORDS:
     case MOD_KEY_NAMES:
+    case MOD_KEY_FILES:
         return read_list(key, (char *)field, value);
     case MOD_KEY_TEXT:
         if (!text_ok(value, key->size))
@@ -343,16 +517,10 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
     case MOD_KEY_FILE:
         if (strlen(value) >= key->size)
             return 0;
-        if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
-            if (mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) < 0)
-                return 0;
-        } else {
-            const char *colon = (key->flags & MOD_KEY_OWN) == 0 ? strchr(value, ':') : NULL;
-
-            /* A dot in the name is an extension that the author wrote. The id of a mod can have one. */
-            if (!(colon != NULL ? mod_ref_ok(value) : mod_name_ok(value)) || strchr(colon != NULL ? colon + 1 : value, '.') != NULL)
-                return 0;
-        }
+        if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(value, MOD_NONE))
+            value = MOD_NONE;
+        else if (!file_ok(key, value))
+            return 0;
         break;
     case MOD_KEY_NAME:
         if (strlen(value) >= key->size || !mod_ref_ok(value))
@@ -439,6 +607,10 @@ void mod_key_limit(const ModKey *key, double value, char *out, size_t size)
         snprintf(out, size, "%.0fms", value * 1000.0 / 60.0);
         return;
     }
+    if (unit == MOD_UNIT_TIME && value >= MOD_TICKS_DAY) {
+        snprintf(out, size, "%.10gd", value / MOD_TICKS_DAY);
+        return;
+    }
     for (f = 0; f < FORM_COUNT; f++)
         if (forms[f].unit == unit) {
             snprintf(out, size, "%.10g%s", value * forms[f].by / forms[f].times, forms[f].suffix);
@@ -450,10 +622,25 @@ void mod_key_limit(const ModKey *key, double value, char *out, size_t size)
 void mod_key_expected(const ModKey *key, char *out, size_t size)
 {
     char low[32], high[32];
-    const char *what = mod_target_name(key->target);
+    const char *what = key->target == MOD_TARGET_EFFECT ? "effect or sound" : mod_target_name(key->target);
     size_t used = 0;
 
     switch (key->kind) {
+    case MOD_KEY_RANGE:
+    case MOD_KEY_CURVE:
+        mod_key_expected(&(const ModKey){.kind = MOD_KEY_NUMBER, .unit = key->unit, .min = key->min, .max = key->max}, out, size);
+        used = strlen(out);
+        if (key->kind == MOD_KEY_RANGE)
+            snprintf(out + used, size - used, ", or low..high");
+        else
+            snprintf(out + used, size - used, ", low..high, or 2 to %d of them with > between them", MOD_CURVE_MAX);
+        break;
+    case MOD_KEY_COLOR:
+        snprintf(out, size, MOD_COLOR_EXPECTED);
+        break;
+    case MOD_KEY_COLORS:
+        snprintf(out, size, MOD_COLOR_EXPECTED ", or 2 to %d of them with > between them", MOD_CURVE_MAX);
+        break;
     case MOD_KEY_NUMBER:
     case MOD_KEY_WHOLE:
     case MOD_KEY_TIME: {
@@ -473,8 +660,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         mod_key_limit(key, key->max, high, sizeof high);
         snprintf(out, size, "three numbers x, y, z from %s to %s", low, high);
         break;
-    case MOD_KEY_YES_NO:
-        snprintf(out, size, MESSAGE_EXPECT_YES_NO);
+    case MOD_KEY_BOOL:
+        snprintf(out, size, MESSAGE_EXPECT_BOOL);
         break;
     case MOD_KEY_WORDS:
         if (key->max > 1.0)
@@ -495,15 +682,26 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         snprintf(out, size, "%s", key->expected != NULL ? key->expected : "the name of a point");
         break;
     case MOD_KEY_FILE:
-        used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
+    case MOD_KEY_FILES:
+        if ((key->flags & MOD_KEY_RECORD) != 0)
+            used = (size_t)snprintf(out, size, "%s %s name or ", strchr("aeiou", what[0]) != NULL ? "an" : "a", what);
+        used += (size_t)snprintf(out + used, size - used, "%s", MESSAGE_EXPECT_FILE);
         if ((key->flags & MOD_KEY_GAME) != 0)
-            snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
+            used += (size_t)snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
+        if (key->kind == MOD_KEY_FILES)
+            used += (size_t)snprintf(out + used, size - used, ", or 2 to %d of them with commas between them", (int)key->max);
+        if ((key->flags & MOD_KEY_HIDE) != 0)
+            snprintf(out + used, size - used, ", or none");
         break;
     case MOD_KEY_NAME:
-        snprintf(out, size, "%s name, mod:name, overrosa:name or none", what);
+        snprintf(out, size, key->target == MOD_TARGET_STATUS ? "%s name, mod:name or none" : "%s name, mod:name, overrosa:name or none", what);
         break;
     case MOD_KEY_NAMES:
-        snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);
+        if (key->words != NULL)
+            snprintf(out, size, "1 to %d %s names or %s with commas between them, or none", (int)key->max, what, key->words[0]);
+        else
+            snprintf(out, size, "1 to %d %s names with commas between them%s, or none", (int)key->max, what,
+                     (key->flags & MOD_KEY_WEIGHT) != 0 ? ", each with a weight such as name*3 or with no weight" : "");
         break;
     case MOD_KEY_CHANGE:
     case MOD_KEY_CUSTOM:
@@ -514,7 +712,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
 
 const char *mod_key_kind_name(ModKeyKind kind)
 {
-    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "yes, no", "choice", "words", "text", "point", "file", "name", "names", "change", "own form"};
+    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "range", "curve", "color", "colors",
+                                        "true, false", "choice", "words", "text", "point", "file", "files", "name", "names", "change", "own form"};
 
     return names[kind];
 }

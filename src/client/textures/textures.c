@@ -21,6 +21,7 @@
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "textures/loaders.h"
 #include "textures/noise.h"
 #include "textures/opengl.h"
@@ -820,7 +821,7 @@ void __cdecl generatehumantexture(int human)
     const Human *h = &sr_data_human[human];
     HumanLook *last = &g_humanlook[human];
     Texture *t = &g_textures[human_texture_id(human)];
-    const float *tint = h->team == -1 ? WHITE : &sr_data_teamcolor[h->team * 3];
+    const float *tint = h->team == -1 ? WHITE : team_color(h->team);
     const uint8_t *skin = h->look_b >= 0 && h->look_b < 8 ? SKIN[h->look_b] : NONE;
     const uint8_t *hair = h->look_c >= 0 && h->look_c < 4 ? HAIR[h->look_c] : NONE;
     size_t bytes;

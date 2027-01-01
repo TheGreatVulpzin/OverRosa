@@ -11,6 +11,7 @@
 
 #include <string.h>
 
+#include "input/mod_keybindings.h"
 #include "asset_core.h"
 #include "budget.h"
 #include "system_libs.h"
@@ -95,7 +96,12 @@ enum {
     APPLIED_WORLD = WIRE_LOOK_ENTITY_COUNT * WIRE_LOOK_INDEX_MAX,
     APPLIED_MARKER = APPLIED_WORLD + WIRE_WORLD_PART_COUNT,
     APPLIED_TAG = APPLIED_MARKER + WIRE_MARKER_SLOTS,
-    APPLIED_COUNT = APPLIED_TAG + WIRE_TAG_SLOTS
+    APPLIED_STATUS = APPLIED_TAG + WIRE_TAG_SLOTS,
+    APPLIED_SHOP = APPLIED_STATUS + WIRE_STATUS_SLOTS,
+    APPLIED_TEAM = APPLIED_SHOP + WIRE_SHOP_PARTS,
+    APPLIED_MISSION = APPLIED_TEAM + WIRE_TEAM_PARTS * WIRE_TEAMS,
+    APPLIED_ENTITY_STATE = APPLIED_MISSION + WIRE_MISSION_SLOTS,
+    APPLIED_COUNT = APPLIED_ENTITY_STATE + WIRE_LOOK_ENTITY_COUNT * WIRE_LOOK_INDEX_MAX
 };
 static uint32_t applied[APPLIED_COUNT];
 static uint32_t newest;
@@ -110,6 +116,17 @@ static int applied_place(const WireStateKey *key)
         return key->index < WIRE_WORLD_PART_COUNT ? APPLIED_WORLD + key->index : -1;
     case WIRE_TYPE_MARKER:
         return key->index < WIRE_MARKER_SLOTS ? APPLIED_MARKER + key->index : -1;
+    case WIRE_TYPE_STATUS:
+        return key->index < WIRE_STATUS_SLOTS ? APPLIED_STATUS + key->index : -1;
+    case WIRE_TYPE_SHOP:
+        return key->index < WIRE_SHOP_PARTS ? APPLIED_SHOP + key->index : -1;
+    case WIRE_TYPE_TEAM:
+        return key->entity < WIRE_TEAM_PARTS && key->index < WIRE_TEAMS ? APPLIED_TEAM + key->entity * WIRE_TEAMS + key->index : -1;
+    case WIRE_TYPE_MISSION:
+        return key->index < WIRE_MISSION_SLOTS ? APPLIED_MISSION + key->index : -1;
+    case WIRE_TYPE_ENTITY_STATE:
+        return key->entity < WIRE_LOOK_ENTITY_COUNT && key->index < WIRE_LOOK_INDEX_MAX ?
+                   APPLIED_ENTITY_STATE + key->entity * WIRE_LOOK_INDEX_MAX + key->index : -1;
     case WIRE_TYPE_TAG:
         return key->index < WIRE_TAG_SLOTS ? APPLIED_TAG + key->index : -1;
     default:
@@ -205,11 +222,13 @@ static int play(const uint8_t *packet, int length)
 void game_packets_widget(const WireWidget *widget)
 {
     ShownWidget *slot = &shown[widget->slot];
+    char text[WIRE_WIDGET_TEXT_SIZE];
 
     slot->used = widget->kind != WIRE_WIDGET_CLEAR;
     slot->of_server = 0;
     slot->widget = *widget;
-    font_letters(widget->text, slot->widget.text, sizeof slot->widget.text);
+    mod_keybindings_text(text, sizeof text, widget->text, "");
+    font_letters(text, slot->widget.text, sizeof slot->widget.text);
     slot->start_ms = SDL_GetTicks();
     slot->until_ms = slot->start_ms + widget->tenths * TENTH_MS;
 }
@@ -237,6 +256,11 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
     WireCamera camera;
     WireWorld world;
     WireMarker marker;
+    WireStatus status;
+    WireShop shop;
+    WireTeam team;
+    WireMission mission;
+    WireEntityState state;
     WireTag tag;
     WireTagShow tag_show;
     WireText text;
@@ -266,6 +290,31 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
         if (!wire_world_read(packet, size, &world) || !budget_take(BUDGET_SCENE))
             return 0;
         scene_world(&world);
+        return 1;
+    case WIRE_TYPE_STATUS:
+        if (!wire_status_read(packet, size, &status) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_status(&status);
+        return 1;
+    case WIRE_TYPE_SHOP:
+        if (!wire_shop_read(packet, size, &shop) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_shop(&shop);
+        return 1;
+    case WIRE_TYPE_TEAM:
+        if (!wire_team_read(packet, size, &team) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_team(&team);
+        return 1;
+    case WIRE_TYPE_MISSION:
+        if (!wire_mission_read(packet, size, &mission) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_mission(&mission);
+        return 1;
+    case WIRE_TYPE_ENTITY_STATE:
+        if (!wire_entity_state_read(packet, size, &state) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_entity_state(&state, stamp);
         return 1;
     case WIRE_TYPE_TAG:
         if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))

@@ -8,18 +8,28 @@
 #include <string.h>
 
 #include "actions.h"
+#include "shops.h"
+#include "map_places.h"
+#include "audio/sound_loops.h"
+#include "placements.h"
+#include "locations.h"
 #include "assets.h"
 #include "audio/wav.h"
+#include "input/mod_keybindings.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "client.h"
 #include "textures/registry_dds.h"
 #include "textures/vehicle_models.h"
 #include "body_mods.h"
 #include "vehicle_mods.h"
+#include "textures/effect_models.h"
 #include "textures/head_models.h"
 #include "textures/small_models.h"
 #include "render/sprites.h"
 #include "render/effect_play.h"
+#include "render/map_lights.h"
+#include "render/thing_looks.h"
 #include "items.h"
 #include "setup/action_view.h"
 #include "setup/identifiers.h"
@@ -40,6 +50,8 @@
 #include "setup/client_setup.h"
 #include "setup/game_packets.h"
 #include "setup/github_mark.h"
+#include "teams.h"
+#include "entity_states.h"
 
 #define g_modellist sr_data_modellist
 #define g_texturelist sr_data_texturelist
@@ -122,6 +134,7 @@ static void make_models(void)
     createhairmodel(g_modellist.hair);
     createfootmodel(g_modellist.foot, 0.09375f, 0.0625f, 0.1875f);
     createspritemodel(g_modellist.sprite[1], 1);
+    create_effect_models();
 }
 
 /* The textures that a generator draws. */
@@ -290,8 +303,19 @@ void __cdecl setupclient(void)
     sounds_reload_changed();
     textures_reload_changed();
     effects_reload();
+    map_places_reload();
+    teams_reload();
+    entity_states_reload();
     actions_reload();
+    input_mods_reload();
+    mod_keybindings_reload();
     action_view_install();
+    shops_reload();
+    locations_reload();
+    placements_reload();
+    sound_loops_reload();
+    thing_looks_reload();
+    map_lights_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

@@ -65,6 +65,12 @@
 #define WIRE_TYPE_MARKER 0x72
 #define WIRE_TYPE_TAG 0x73
 #define WIRE_TYPE_TAG_SHOW 0x74
+#define WIRE_TYPE_STATUS 0x75
+/* 0x76 is for the state of a script. */
+#define WIRE_TYPE_SHOP 0x77
+#define WIRE_TYPE_TEAM 0x78
+#define WIRE_TYPE_MISSION 0x79
+#define WIRE_TYPE_ENTITY_STATE 0x7A
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -77,6 +83,21 @@
 #define WIRE_TAG_SIZE 38
 #define WIRE_TEXT_SIZE 17
 #define WIRE_TAG_SHOW_SIZE 10
+#define WIRE_STATUS_SIZE 12
+#define WIRE_SHOP_SIZE 8
+#define WIRE_SHOP_ITEM_ROWS 1 /* WIRE_SHOP_ROW_SIZE bytes for each row */
+#define WIRE_SHOP_ROW_SIZE 8
+#define WIRE_TEAM_SIZE 8
+#define WIRE_TEAM_ITEM_BASE 1  /* 2 floats: x, z */
+#define WIRE_TEAM_ITEM_PRICE 2 /* u32 */
+#define WIRE_ENTITY_STATE_SIZE 13
+#define WIRE_MISSION_SIZE 8
+#define WIRE_MISSION_ITEM_DETAILS 1     /* WIRE_MISSION_DETAILS_SIZE bytes: role, flags, partner, item, reward, money, end */
+#define WIRE_MISSION_ITEM_OBJECTIVES 2  /* WIRE_MISSION_OBJECTIVE_SIZE bytes for each objective: flags, progress, goal */
+#define WIRE_MISSION_ITEM_DESTINATION 3 /* a text */
+#define WIRE_MISSION_ITEM_DESCRIPTION 4 /* a text of a script, in place of the description in the records */
+#define WIRE_MISSION_DETAILS_SIZE 18
+#define WIRE_MISSION_OBJECTIVE_SIZE 9
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -142,6 +163,15 @@
 #define WIRE_HOURS_PER_DAY 24.0f
 #define WIRE_MARKER_SLOTS 8
 #define WIRE_MARKER_TEXT_SIZE 32
+/* The statuses that one player has at the same time. */
+#define WIRE_STATUS_SLOTS 256
+#define WIRE_STATUS_SECONDS_MAX 31536000u /* 365 days */
+/* The rows of a shop go out in parts of a fixed range. */
+#define WIRE_SHOP_PART_ROWS 16
+#define WIRE_SHOP_PARTS 256
+#define WIRE_SHOP_NO_STOCK 0xffff
+/* The numbers of the teams (team_records.h). */
+#define WIRE_TEAMS 256
 /* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
 #define WIRE_TAG_SLOTS 4096
 #define WIRE_TAG_TEXT_SIZE 64
@@ -293,6 +323,98 @@ typedef struct WireMarker {
     uint8_t color[3];
     char text[WIRE_MARKER_TEXT_SIZE];
 } WireMarker;
+
+/* A status of the player that gets the packet (type=status). "status" is the number of the record in the records file, and 0 takes the slot away.
+ * "seconds" is the time that is left, and 0 means no end. The client reads the title, the icon and the color in the record. */
+typedef struct WireStatus {
+    uint8_t slot; /* below WIRE_STATUS_SLOTS */
+    uint16_t status;
+    uint32_t seconds;
+} WireStatus;
+
+/* What differs now from the record of a shop (type=shop), for the player that gets the packet. The rows are the ones of the shop catalog
+ * (shop_catalog.h). The part 0 has the rows 0 to 15, the part 1 the rows 16 to 31. A row that is not in the list of its part has the values of the
+ * record, so a part with no row takes the changes away. The client keeps one shop for each part. */
+typedef enum WireShopFlag {
+    WIRE_SHOP_BLOCKED = 1,      /* the player sees the row and cannot use it */
+    WIRE_SHOP_HIDDEN = 2,
+    WIRE_SHOP_LIMIT = 4,        /* the player bought as much as the shop lets one player buy */
+    WIRE_SHOP_FLAGS = 7
+} WireShopFlag;
+
+typedef struct WireShopRow {
+    uint8_t place; /* in the part, below WIRE_SHOP_PART_ROWS */
+    uint8_t flags; /* a mix of WireShopFlag */
+    uint16_t stock; /* what is left, or WIRE_SHOP_NO_STOCK for a thing that never runs out */
+    int32_t price;  /* not negative */
+} WireShopRow;
+
+typedef struct WireShop {
+    uint16_t shop; /* the number of the record in the records file, from 1 */
+    uint8_t part;  /* below WIRE_SHOP_PARTS */
+    int count;
+    WireShopRow rows[WIRE_SHOP_PART_ROWS]; /* each place at most once, in order */
+} WireShop;
+
+/* What a client cannot read in the records or on the map about a team (type=team): the middle of a base that is no building, for the map of the
+ * screen, and the price of a share of a team that the original packets do not have. A part with no value takes the old one away. */
+typedef enum WireTeamPart { WIRE_TEAM_BASE, WIRE_TEAM_PRICE, WIRE_TEAM_PARTS } WireTeamPart;
+
+typedef struct WireTeam {
+    uint16_t team; /* below WIRE_TEAMS */
+    uint8_t part;  /* WireTeamPart */
+    int has_value;
+    float base[2]; /* x and z, for WIRE_TEAM_BASE */
+    int32_t price; /* not negative, for WIRE_TEAM_PRICE */
+} WireTeam;
+
+/* The states of an item or an object that a client cannot see: the own states of a mod (state.<name>), and the brake and the health of a vehicle. A thing
+ * with no packet has the values of its record. */
+typedef enum WireEntityStateFlag { WIRE_ENTITY_STATE_BRAKE = 1, WIRE_ENTITY_STATE_BROKEN = 2, WIRE_ENTITY_STATE_FLAGS = 3 } WireEntityStateFlag;
+
+typedef struct WireEntityState {
+    uint8_t entity; /* WIRE_LOOK_ITEM or WIRE_LOOK_OBJECT */
+    uint16_t index; /* below WIRE_LOOK_INDEX_MAX */
+    uint32_t own;   /* one bit for each own state in the order of the record */
+    uint8_t game;   /* a mix of WireEntityStateFlag */
+} WireEntityState;
+
+/* A mission that the player has (type=mission). The client has the texts and the names of the objectives in the records, and this is what only the
+ * server knows. The text item is the name of the place. A slot with WIRE_NO_MISSION is empty. */
+#define WIRE_MISSION_SLOTS 64
+#define WIRE_MISSION_OBJECTIVES 9
+#define WIRE_MISSION_PLACE_SIZE 64
+#define WIRE_MISSION_TEXT_SIZE 160
+#define WIRE_NO_MISSION 0xffff
+typedef enum WireMissionFlag {
+    WIRE_MISSION_HAS_END = 1,
+    WIRE_MISSION_HAS_PARTNER = 2,
+    WIRE_MISSION_HAS_ITEM = 4,
+    WIRE_MISSION_IN_BUILDING = 8
+} WireMissionFlag;
+#define WIRE_MISSION_FLAGS 15
+#define WIRE_OBJECTIVE_COMPLETE 1
+#define WIRE_OBJECTIVE_HIDDEN 2 /* the list does not show it, and "progress" is 0 */
+#define WIRE_OBJECTIVE_FLAGS 3
+
+typedef struct WireMissionObjective {
+    uint8_t flags; /* WIRE_OBJECTIVE_COMPLETE, WIRE_OBJECTIVE_HIDDEN */
+    uint32_t progress, goal;
+} WireMissionObjective;
+
+typedef struct WireMission {
+    uint8_t slot;
+    uint16_t mission; /* the number of the record, or WIRE_NO_MISSION with no other field */
+    uint8_t role;     /* 1 + the place of the role in the record, or 0 */
+    uint8_t flags;
+    uint16_t partner; /* a team, with WIRE_MISSION_HAS_PARTNER */
+    uint16_t item;    /* an item type, with WIRE_MISSION_HAS_ITEM */
+    uint32_t reward, money;
+    uint32_t end;     /* what the clock on the screen shows at the end: minutes in the world mode, and seconds in a round */
+    int objective_count;
+    WireMissionObjective objectives[WIRE_MISSION_OBJECTIVES]; /* in the order of the record */
+    char location[WIRE_MISSION_PLACE_SIZE], destination[WIRE_MISSION_PLACE_SIZE], description[WIRE_MISSION_TEXT_SIZE];
+} WireMission;
 
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
 typedef enum WireStyleFlag {
@@ -473,9 +595,9 @@ size_t wire_stamp(uint8_t *packet, size_t room, size_t length, const WireStamp *
 const uint8_t *wire_session_token(const uint8_t session[WIRE_SESSION_SIZE]);
 
 /* The ack of a state (client to server, type WIRE_TYPE_STATE_ACK). A state packet (a type of the state range) has a key: its type, an entity
- * and an index. Two packets with the same key replace each other. An appearance uses the entity and the index of the packet. A tag and a marker
- * use the slot as the index, and a part of the world uses its number, with entity 0. A tag show uses its first slot, but two of them never
- * replace each other, because they can be for other slots: the later sequence wins for each slot. The host puts the item
+ * and an index. Two packets with the same key replace each other. An appearance uses the entity and the index of the packet. A tag, a marker
+ * and a status use the slot as the index, and a part of the world uses its number, with entity 0. A tag show uses its first slot, but two of
+ * them never replace each other, because they can be for other slots: the later sequence wins for each slot. The host puts the item
  * "sequence" in every state packet, a number for each client. The client says, for each state that it applied, the key and that number. The
  * core of the ack is the header only. The entries are in the item "acks" (id 1), 6 bytes each: type (1), entity (1), index (2), sequence (2). */
 #define WIRE_STATE_ACK_SIZE 5
@@ -533,6 +655,16 @@ size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *world);
 int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world);
 size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
+size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status);
+int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status);
+size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
+int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
+size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team);
+int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team);
+size_t wire_entity_state_write(uint8_t *out, size_t room, const WireEntityState *state);
+int wire_entity_state_read(const uint8_t *packet, size_t length, WireEntityState *state);
+size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *mission);
+int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);

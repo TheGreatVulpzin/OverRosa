@@ -132,6 +132,7 @@ static void read_mod(const char *id, ModEntry *entry)
     if (manifest.name[0] != 0)
         snprintf(entry->name, sizeof entry->name, "%s", manifest.name);
     snprintf(entry->version, sizeof entry->version, "%s", manifest.version);
+    entry->library = manifest.library;
     if (newer) {
         entry->problem = MOD_NEWER_API;
         return;
@@ -202,7 +203,8 @@ int mod_manager_scan(ModEntry *mods, int max)
     for (i = 0; i < folder_count; i++) {
         if (!sr_name_ok(folders[i]))
             continue;
-        read_mod(folders[i], &found[total++]);
+        read_mod(folders[i], &found[total]);
+        total += !found[total].library;
     }
     qsort(found, (size_t)total, sizeof found[0], compare_id);
     active_count = read_active(active, ASSET_MAX_MODS * 2);

@@ -4,8 +4,10 @@
 
 #include "client.h"
 #include "render/draw2d.h"
+#include "render/pages.h"
 #include "render/text.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "util.h"
 #include "render/world_view.h"
 
@@ -20,6 +22,7 @@ enum {
     COLUMNS = 4,
     TEAM_COLUMNS = 3,
     MAX_PLAYERS = 256,
+    ROWS_OF_PAGE = 20,
     NO_TEAM = 7,
     NO_VALUE_TEAM = -1,
     HEADER_FLAGS = 0x60,
@@ -40,7 +43,7 @@ static int player_worth(const Player *player)
 {
     if (player->team == NO_VALUE_TEAM)
         return player->money;
-    return cl_ftoi((double)player->stocks * (double)sr_data_market.stocks[player->team].price_int +
+    return cl_ftoi((double)player->stocks * (double)TEAM_STOCK(player->team)->price_int +
                    (double)player->money);
 }
 
@@ -48,7 +51,7 @@ static int player_worth(const Player *player)
  * price in percent. A price that fell by more than 50 percent shows as a split. */
 static void draw_stock_price(int column, float x, const float *color)
 {
-    const Stock *stock = &sr_data_market.stocks[column];
+    const Stock *stock = TEAM_STOCK(column);
     float price_x = (float)((x + 252.0) - 24.0);
 
     if (g_game_state != STATE_ROUND_END) {
@@ -71,8 +74,28 @@ static void draw_stock_price(int column, float x, const float *color)
     }
 }
 
-/* List the players of a column in the order of their worth. */
-static void draw_column_players(int column, const float *color)
+static int is_in_column(const Player *entry, int column)
+{
+    return entry->active != 0 && entry->is_bot == 0 && (entry->team == column || (column == COLUMNS - 1 && entry->team == NO_TEAM));
+}
+
+/* The players of the longest column. */
+static int longest_column(void)
+{
+    int counts[COLUMNS] = {0};
+    int column, player, longest = 0;
+
+    for (column = 0; column < COLUMNS; ++column) {
+        for (player = 0; player < MAX_PLAYERS; ++player)
+            counts[column] += is_in_column(&sr_data_player[player], column);
+        if (counts[column] > longest)
+            longest = counts[column];
+    }
+    return longest;
+}
+
+/* List the players of a column in the order of their worth, from the row "first". */
+static void draw_column_players(int column, const float *color, int first)
 {
     float x = (float)((float)column * COLUMN_WIDTH + 4.0);
     float y = FIRST_ROW_Y;
@@ -83,8 +106,7 @@ static void draw_column_players(int column, const float *color)
     for (player = 0; player < MAX_PLAYERS; ++player) {
         const Player *entry = &sr_data_player[player];
 
-        if (entry->active != 0 && entry->is_bot == 0 &&
-            (entry->team == column || (column == COLUMNS - 1 && entry->team == NO_TEAM))) {
+        if (is_in_column(entry, column)) {
             g_score_entries[g_score_count].player = player;
             g_score_entries[g_score_count].worth = player_worth(entry);
             ++g_score_count;
@@ -100,11 +122,13 @@ static void draw_column_players(int column, const float *color)
         player = g_score_entries[g_sort_order[row]].player;
         if (player < 0 || player > MAX_PLAYERS - 1)
             player = 0;
+        sr_data_player[player].net_worth = player_worth(&sr_data_player[player]);
+        if (row < first || row >= first + ROWS_OF_PAGE)
+            continue;
         if (sr_data_player[player].ready == 0)
             shade = 0.5f;
         drawtext(sr_data_player[player].name, x, y, ROW_SIZE, HEADER_FLAGS, (float)(color[0] * shade),
                  (float)(color[1] * shade), (float)(color[2] * shade), 1.0f);
-        sr_data_player[player].net_worth = player_worth(&sr_data_player[player]);
         drawtext("$/I", (float)(x + 240.0), y, ROW_SIZE, VALUE_FLAGS, color[0], color[1], color[2], 1.0f,
                  sr_data_player[player].net_worth);
         y = (float)(y + ROW_SIZE);
@@ -115,6 +139,8 @@ static void draw_column_players(int column, const float *color)
  * stock and its players. */
 void __cdecl drawplayerinfo(void)
 {
+    const int first = pages_show(PAGES_PLAYERS, pages_for(longest_column(), ROWS_OF_PAGE)) * ROWS_OF_PAGE;
+    char text[24];
     int column;
 
     drawbitmap(-1, 2.0f, 126.0f, 1020.0f, 480.0f, 0, 0.0f, 0.0f, 0.0f, 0.5f);
@@ -123,10 +149,10 @@ void __cdecl drawplayerinfo(void)
         float x = (float)((float)column * COLUMN_WIDTH + 8.0);
 
         if (column < TEAM_COLUMNS) {
-            color[0] = sr_data_teamcolor[column * 3];
-            color[1] = sr_data_teamcolor[column * 3 + 1];
-            color[2] = sr_data_teamcolor[column * 3 + 2];
-            drawtext(sr_data_teamname[column], x, HEADER_Y, ROW_SIZE, HEADER_FLAGS, color[0], color[1], color[2],
+            color[0] = team_color(column)[0];
+            color[1] = team_color(column)[1];
+            color[2] = team_color(column)[2];
+            drawtext(team_title(column), x, HEADER_Y, ROW_SIZE, HEADER_FLAGS, color[0], color[1], color[2],
                      1.0f);
             draw_stock_price(column, x, color);
         } else {
@@ -139,6 +165,8 @@ void __cdecl drawplayerinfo(void)
         if (g_game_state == STATE_NEW_ROUND)
             drawtext("/i.", (float)((float)column * COLUMN_WIDTH + 4.0), HEADER_Y, ROW_SIZE, NUMBER_FLAGS,
                      color[0], color[1], color[2], 1.0f, column + 1);
-        draw_column_players(column, color);
+        draw_column_players(column, color, first);
     }
+    if (pages_text(PAGES_PLAYERS, text, sizeof text))
+        drawtext("/s", 1020.0f, 610.0f, 16.0f, VALUE_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, text);
 }

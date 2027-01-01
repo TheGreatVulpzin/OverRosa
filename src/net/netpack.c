@@ -13,6 +13,7 @@
 #include "packet.h"
 #include "server.h"
 #include "sr_math.h"
+#include "team_records.h"
 #include "util.h"
 #include "vectors.h"
 
@@ -42,6 +43,16 @@ static int net_objects(void)
 {
     return sr_wide_items ? SR_OBJECT_CAPACITY : NUM_NET_OBJECTS;
 }
+
+#ifdef SR_OVERROSA_TABLES
+/* A client of the original game has no team above TEAM_NONE. It gets a player of a team of a mod as a player with no team. */
+static uint32_t player_param(uint32_t param)
+{
+    const uint32_t none = TEAM_NONE + 1;
+
+    return !sr_wide_items && (param >> 10) > none ? (param & 0x3ffu) | none << 10 : param;
+}
+#endif
 
 static void filler(void)
 {
@@ -194,7 +205,15 @@ static void write_event_body(const Event *ev)
         put_bits(&ev->range_mode, 2);
         break;
     case 7:
+#ifdef SR_OVERROSA_TABLES
+        {
+            const uint32_t param = player_param((uint32_t)ev->param);
+
+            pbitwrite(&param, sr_wide_items ? CONTENT_WIRE_WIDE_PLAYER_BITS : CONTENT_WIRE_PLAYER_BITS);
+        }
+#else
         put_bits(&ev->param, 16);
+#endif
         put_bits(&ev->attach_type, 10);
         put_raw(&ev->attach_id);
         put_bits(&ev->range_mode, 16);
@@ -277,6 +296,13 @@ void packevent(int index, int conn)
             return;
         }
     }
+#ifdef SR_OVERROSA_TABLES
+    /* The doors of a base that a client of the original game does not have. */
+    if (type == 10 && ev->param >= TEAM_FIRST_NEW && !sr_wide_items) {
+        filler();
+        return;
+    }
+#endif
     pbitwrite((const uint32_t *)&ev->type, 6);
     pbitwrite((const uint32_t *)&ev->tick, 28);
     write_event_body(ev);

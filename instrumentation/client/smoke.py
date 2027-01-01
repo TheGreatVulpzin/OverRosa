@@ -47,7 +47,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n", encoding="ascii")
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n", encoding="ascii")
     if world:
         # A map mod: its city has fewer buildings than the city of the game. The server loads it, and a client that
         # takes the offer loads the same file.
@@ -55,7 +55,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
         target = mods / "smoke.map/data/city.sbc"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(city)
-        (mods / "smoke.map/mod.ini").write_text("id=smoke.map\nname=Smoke Map\nversion=1.0\nformat=2\nrequired=yes\n", encoding="ascii")
+        (mods / "smoke.map/mod.ini").write_text("id=smoke.map\nname=Smoke Map\nversion=1.0\nformat=2\nrequired=true\n", encoding="ascii")
     if registry:
         files = {"sound/smoke_bell.wav": wav_file(0.5), "texture/smoke_flag.png": png_file(32, 32, (220, 40, 40))}
         for path, data in files.items():
@@ -82,7 +82,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
                           "[smoke_gold]\ntype=item\nparent=overrosa:9mm\ntitle=Smoke Gold\ngun.fire_delay=$gold_delay\n"
                           "[smoke_wedge]\ntype=vehicle\nparent=overrosa:custom\ntitle=Smoke Wedge\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
                           "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nt2=0,2,3,1,0\nt3=1,2,3,1,0\n", encoding="ascii")
-        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nformat=2\nrequired=yes\n"
+        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nformat=2\nrequired=true\n"
                                                 "[option.gold_delay]\ntitle=Delay of the gold gun\nkind=int\ndefault=5\nmin=1\nmax=60\n", encoding="ascii")
         # The owner of the server changes the option, and the client must get this value. The second line gives a warning in the log.
         (folder / "overrosa/mod_options.ini").write_text("[smoke.reg]\ngold_delay=21\ngold_dela=3\n", encoding="ascii")
@@ -167,7 +167,7 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        text = f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n"
+        text = f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n"
         (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
         if with_urls and mod_id == "smoke.look":
             (mods / mod_id / "urls.txt").write_text("sound/shot.wav https://untrusted.example/shot.wav\n", encoding="ascii")

@@ -32,6 +32,7 @@ enum {
     AB_NOCACHE,
     AB_NOCACHEIS,
     AB_OLDSOLVER,
+    AB_SKY,
     AB_PASSES
 };
 

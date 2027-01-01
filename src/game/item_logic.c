@@ -10,11 +10,22 @@
 #include "actions.h"
 #include "attachments.h"
 #include "bullets.h"
+#include "combat.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "input_mods.h"
+#include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
+#include "mission_mods.h"
 #include "random.h"
 #include "sr_runtime.h"
+#include "shops.h"
+#include "teams.h"
+#include "entity_states.h"
+#include "placements.h"
+#include "statuses.h"
+#include "locations.h"
 #include "vectors.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
@@ -140,6 +151,7 @@ static void gun_shot(Item *it, int item, const GunValues *gun, Human *hu)
         /* The event has the center of the gun. The client finds the muzzle. */
         createevent_bullet(gun->bullet_type, &it->pos, &v, item);
     }
+    combat_shot(it->parent_human, &it->pos, &line);
     actions_item_event(item, EVENT_FIRE);
     state->added_spread += rules->spread_growth;
     if (state->added_spread > rules->spread_max)
@@ -245,6 +257,10 @@ void itemweaponsimulation(int item)
         return;
 
     use = it->flags & 1;
+    if (!locations_allow_weapons(human)) {
+        use = 0;
+        state->burst_left = 0;
+    }
     if (use == 0)
         it->trigger_ticks = 0;
     if (rules->release_resets && use != 1)
@@ -282,7 +298,14 @@ void itemweaponsimulation(int item)
 /* Say if a loose item keeps its life because of what is in it. The pieces of a gun do not count, because they go away with it. */
 static int holds_items(const Item *it)
 {
-    return item_mount_count(it->type) > 1 ? item_magazine(it) != -1 : it->num_children > 0;
+    int i;
+
+    if (item_contents_last((int)(it - sr_items)) != -1)
+        return 1;
+    for (i = 0; i < it->num_children; i++)
+        if (!item_is_piece(&sr_items[it->children[i]]))
+            return 1;
+    return 0;
 }
 
 /* The life of an item. A loose item (on the ground, not a phone and not cash) and an item
@@ -290,8 +313,8 @@ static int holds_items(const Item *it)
  * with a life goes back to "no limit". */
 static void item_life(Item *it)
 {
-    int loose = it->parent_human == -1 && it->parent_item == -1 && it->type != ITEM_CELL_PHONE &&
-                it->type != ITEM_CASH && it->type != ITEM_CASH_2;
+    int loose = it->parent_human == -1 && it->parent_item == -1 && !item_is_phone(it->type) &&
+                it->type != ITEM_CASH && it->type != ITEM_CASH_2 && !item_is_money(it->type);
     int parent = it->parent_item;
 
     if ((parent != -1 && !item_is_piece(it) && sr_itemtypes[sr_items[parent].type].is_gun != 0 && sr_items[parent].parent_human == -1) ||
@@ -299,7 +322,7 @@ static void item_life(Item *it)
         if (it->time_to_live > LOOSE_LIFE)
             it->time_to_live = LOOSE_LIFE;
         it->time_to_live--;
-        if (holds_items(it))
+        if (holds_items(it) || placements_holds((int)(it - sr_items)))
             it->time_to_live = LOOSE_LIFE;
         if (sr_game.gametype == GAMETYPE_FFA)
             it->time_to_live = NO_LIMIT;
@@ -333,7 +356,7 @@ static void phone_dial(Item *it, int item)
     for (j = 0; j < MAX_ITEMS; j++) {
         Item *other = &sr_items[j];
 
-        if (other->active != 0 && j != item && other->type == ITEM_CELL_PHONE &&
+        if (other->active != 0 && j != item && item_is_phone(other->type) &&
             (other->call_state == PHONE_IDLE || other->call_state == PHONE_DIAL) && other->linked_item == -1 &&
             other->phone_id == number) {
             it->call_state = PHONE_RINGING;
@@ -358,7 +381,10 @@ static void phone_ring(Item *it, int item)
         return;
     }
     if ((sr_game_ticks & 0x7f) == 0) {
-        createevent_sound(g_soundlist.phone_ring, &sr_items[other].pos, 1.0f, 1.0f);
+        actions_item_event(other, EVENT_RING);
+        if (!actions_item_shows(other, EVENT_RING))
+            createevent_sound(g_soundlist.phone_ring, &sr_items[other].pos, 1.0f, 1.0f);
+        /* The player that calls hears the tone of the line, and not the ring of the other phone. */
         createevent_sound(g_soundlist.phone_ring, &it->pos, 0.5f, 1.0f);
     }
     it->ring_ticks++;
@@ -384,7 +410,7 @@ static void phone_use(Item *it, int item)
         for (j = 0; j < MAX_ITEMS; j++) {
             Item *caller = &sr_items[j];
 
-            if (caller->active != 0 && j != item && caller->type == ITEM_CELL_PHONE && caller->linked_item == item) {
+            if (caller->active != 0 && j != item && item_is_phone(caller->type) && caller->linked_item == item) {
                 it->call_state = PHONE_TALK;
                 caller->call_state = PHONE_TALK;
                 it->linked_item = j;
@@ -413,6 +439,10 @@ static void phone_logic(Item *it, int item)
         it->cooldown--;
     if (it->call_state == PHONE_IDLE) {
         it->ring_ticks = 0;
+        if (item_phone_shown(item) != 0 && it->info != it->phone_id) {
+            it->info = it->phone_id;
+            createevent_updateiteminfo(item);
+        }
         if (use_pressed(it)) {
             it->call_state = PHONE_DIAL;
             it->phone_number = 0;
@@ -485,11 +515,11 @@ void itemlogic(void)
         item_life(it);
         if (sr_itemtypes[it->type].is_gun != 0)
             itemweaponsimulation(i);
-        if (it->type == ITEM_KEY)
+        if (item_key_owns(it->type))
             key_logic(it);
-        if (it->type == ITEM_CELL_PHONE)
+        if (item_is_phone(it->type))
             phone_logic(it, i);
-        if (use_pressed(it)) {
+        if (use_pressed(it) && !item_container_use(i) && !item_key_use(i)) {
             if (it->type == ITEM_BRIEFCASE) {
                 it->type = ITEM_OPEN_BRIEFCASE;
                 createevent_updateitem(i);
@@ -506,5 +536,15 @@ void itemlogic(void)
         it->flags_prev = it->flags;
         it->flags = 0;
     }
+    item_keys_tick();
     actions_tick();
+    locations_tick();
+    placements_tick();
+    statuses_tick();
+    shops_tick();
+    teams_tick();
+    entity_states_tick();
+    mission_mods_tick();
+    combat_tick();
+    input_mods_tick();
 }

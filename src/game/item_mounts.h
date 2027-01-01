@@ -4,6 +4,8 @@
  * of the record. An item on a mount has the number in Item.parent_slot, and event 5 of the game carries that field, so the clients know the mount
  * with no new packet. A type with no other mount keeps the rules of the game: one item inside, or up to 5 of cash.
  *
+ * An item in a container of a mod has a number past the mounts (item_containers.h).
+ *
  * A piece is an item on a mount that is not the magazine. It stays with its item: it goes away with it, and it has no life of its own.
  * A piece cannot hold items, and an item that holds one cannot be a piece. */
 #ifndef SR_ITEM_MOUNTS_H
@@ -42,6 +44,10 @@ int item_mount_place(Item *child, const Item *parent);
 int item_attach(int parent, int child, int mount);
 /* Take the item off a mount, into a hand of a human that is empty, or with -1 onto the ground. Return 0 for an empty or a locked mount. */
 int item_detach(int parent, int mount, int human, int hand);
+
+/* The event of an item that goes on another one or comes off it: attach, detach, load, unload, store or retrieve. The players hear the sound of a
+ * magazine, or the effects of a mod for the event. */
+void item_mount_tell(int parent, int child, EntityEvent event);
 
 /* Put a loose item on a mount, with no test. */
 void item_mount_link(int parent, int child, int mount);

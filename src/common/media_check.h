@@ -1,4 +1,4 @@
-/* The rules for the files of a mod that the client loads: models (.csm), sounds (.wav) and pictures (.png and .dds).
+/* The rules for the files of a mod that the client loads: models (.csm), sounds (.wav and .ogg) and pictures (.png and .dds).
  * The client uses the rules for models and sounds when it loads a file, and the host and the pack tool use the same
  * code on the bytes of a file, so a file that the host offers is a file that the client accepts. The code works on
  * memory only and needs no game file. Each check returns NULL when the file is good, or a short text that
@@ -40,10 +40,11 @@ size_t media_dds_level_size(uint32_t width, uint32_t height, int format);
  * the header are exactly the blocks of all the levels. Fill "view" when it is not NULL. */
 const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
 
-/* Sounds: mono, 8 or 16 bit integer samples, from 4000 to 96000 Hz, up to 30 seconds. */
-#define MEDIA_WAV_MIN_RATE 4000
-#define MEDIA_WAV_MAX_RATE 96000
-#define MEDIA_WAV_MAX_SECONDS 30
+/* Sounds: one or two channels, from 4000 to 96000 Hz, up to one hour. A WAV file has 8 or 16 bit integer samples, and an OGG file has Vorbis. */
+#define MEDIA_SOUND_MIN_RATE 4000
+#define MEDIA_SOUND_MAX_RATE 96000
+#define MEDIA_SOUND_MAX_CHANNELS 2
+#define MEDIA_SOUND_MAX_SECONDS 3600
 
 /* Models: the model in work has room for 8192 vertices and 8192 triangles (content_limits.h). */
 #define MEDIA_CSM_MAX_VERTS ((unsigned)CONTENT_MODEL_MAX_VERTS)
@@ -167,9 +168,22 @@ int media_wav_rules_ok(int frequency, unsigned bytes_per_sample, unsigned channe
 /* Check a whole WAV file: RIFF and WAVE, the chunk fmt (integer samples) and the chunk data, then the rule above. */
 const char *media_check_wav(const uint8_t *file, size_t size);
 
+/* What a good OGG file holds. */
+typedef struct MediaOgg {
+    int channels, rate;
+    int64_t frames; /* the samples of each channel */
+} MediaOgg;
+
+/* Check the pages of an OGG file: one stream of Vorbis with no page missing and no byte between them. It does not decode the sound: the decoder of the
+ * client does that, with a limit on its memory. Fill "ogg" when it is not NULL. */
+const char *media_check_ogg(const uint8_t *file, size_t size, MediaOgg *ogg);
+
+/* The check for a sound file, by its first bytes. */
+const char *media_check_sound(const uint8_t *file, size_t size);
+
 /* Largest file of a picture or a sound from a server that the client reads into memory to check it. */
 #define MEDIA_PNG_MAX_FILE (16u * 1024u * 1024u)
-#define MEDIA_WAV_MAX_FILE (8u * 1024u * 1024u)
+#define MEDIA_SOUND_MAX_FILE (16u * 1024u * 1024u)
 
 /* Check the structure of a PNG file: the signature, the header and its limits, every chunk with its checksum, the
  * palette for an indexed picture, at least one data chunk, the end chunk last. It does not decode the pixels: the

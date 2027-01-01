@@ -2,17 +2,27 @@
  * labels, the items in the hands and in the other slots, the meters of a vehicle and the aim marks. */
 #include "render/hud.h"
 
+#include <stdio.h>
+
+#include "input/mod_keybindings.h"
 #include "client.h"
 #include "input/bindings.h"
+#include "render/container_list.h"
 #include "render/draw2d.h"
 #include "render/indicators.h"
 #include "render/map.h"
+#include "render/pages.h"
 #include "render/scope.h"
 #include "render/text.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "textures/opengl.h"
 #include "vectors.h"
 #include "gun_rules.h"
+#include "item_containers.h"
+#include "item_parts.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "render/world_view.h"
 
 #define GL_LINES 0x0001
@@ -30,7 +40,6 @@ enum {
     NO_HUMAN = -1,
     NO_VEHICLE = -1,
     STATE_ROUND_END = 3,
-    ITEM_PHONE = 0x17,
     PHONE_IDLE = 0,
     PHONE_DIAL = 1,
     PHONE_RING = 2,
@@ -57,27 +66,68 @@ enum {
     PACK_NAME_FLAGS = 0x28
 };
 #define TEXTURE_2D 0x0de1
+#define PROP_ROW 376.0f
+#define PHONE_ROWS 5
+#define GAMETYPE_WORLD 4
 
 /* The line of help for a phone: the text, centered at x 512 and y row. */
 static void phone_help(const char *text, float row)
 {
-    drawtext(text, 512.0f, row, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f);
+    drawtext("/s", 512.0f, row, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, text);
+}
+
+/* The line for the prop that the human looks at. The text of a mod is never read as a format. */
+static void draw_prop(const Human *human)
+{
+    const int object = prop_looked_at(human);
+    const PropRecord *r = object != -1 ? prop_mods_record(sr_objects[object].type) : NULL;
+    const char *mod;
+    char prompt[PROP_PROMPT_SIZE * 2], text[PROP_PROMPT_SIZE * 2];
+
+    if (r == NULL)
+        return;
+    prop_prompt_text(prompt, sizeof prompt, r, prop_is_open(object), prop_is_locked(object), binding_name(ACTION_USE));
+    mod = prop_catalog_entry(prop_mods_catalog(), sr_objects[object].type)->mod;
+    mod_keybindings_text(text, sizeof text, prompt, mod);
+    if (text[0] != 0)
+        drawtext(text, 512.0f, PROP_ROW, 16.0f, HELP_FLAGS | PLAIN_FLAG, 1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+/* The numbers of the teams. The list keeps the order of the teams while it fits on one page. A longer list starts with the team of the player. */
+static void draw_phone_numbers(int own)
+{
+    int list[TEAM_NUMBERS], count = 0, team, i, first;
+    const int teams = sr_data_game.gametype == GAMETYPE_WORLD ? team_end() : TEAM_COMPANIES;
+    char text[24];
+
+    for (team = 0; team < teams; ++team)
+        if (team_in_play(team))
+            list[count++] = team;
+    for (i = 0; count > PHONE_ROWS && i < count; ++i)
+        if (list[i] == own) {
+            for (; i > 0; --i)
+                list[i] = list[i - 1];
+            list[0] = own;
+            break;
+        }
+    first = pages_show(PAGES_PHONES, pages_for(count, PHONE_ROWS)) * PHONE_ROWS;
+    for (i = first; i < count && i < first + PHONE_ROWS; ++i)
+        drawtext("/i - /s", 512.0f, (float)(416 + (i - first) * 16), 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_phone(list[i]), team_short_title(list[i]));
+    if (pages_text(PAGES_PHONES, text, sizeof text))
+        phone_help(text, 496.0f);
 }
 
 /* The help for the phone in the right hand. */
-static void draw_phone(const Item *phone)
+static void draw_phone(const Item *phone, int own_team)
 {
     float row = 320.0f;
 
     if (phone->call_state == PHONE_IDLE)
         phone_help("Left-click to dial", 400.0f);
+    /* Only an idle phone of a mod has a number here. It is the one of the phone. */
     if (phone->call_state == PHONE_DIAL) {
         phone_help("Use Numpad or number keys", 400.0f);
-        phone_help("1111 - Goldmen", 416.0f);
-        phone_help("2222 - Monsota", 432.0f);
-        phone_help("3333 - OXS", 448.0f);
-        drawtext("4444 - /s", 512.0f, 464.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_teamname[3]);
-        drawtext("5555 - /s", 512.0f, 480.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_teamname[4]);
+        draw_phone_numbers(own_team);
         row = 496.0f;
     }
     if (phone->call_state == PHONE_RING) {
@@ -88,7 +138,7 @@ static void draw_phone(const Item *phone)
     }
     if (phone->call_state == PHONE_TALK)
         drawtext("In Use", 640.0f, row, 24.0f, HELP_FLAGS, 0.0f, 1.0f, 0.0f, 1.0f);
-    if ((phone->call_state == PHONE_DIAL || phone->call_state == PHONE_RING) && 0 < phone->info)
+    if (phone->call_state != PHONE_TALK && 0 < phone->info)
         drawtext("Number:/i", 640.0f, (float)(row + 24.0), 24.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, phone->info);
 }
 
@@ -151,6 +201,17 @@ static void draw_hands(const Player *player)
                 if (0 < magazine && text[0] != 0)
                     drawtext(text, (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS | PLAIN_FLAG, red, green,
                              blue, 1.0f);
+            } else if (!type->is_gun && item_is_container((int)(code & 0xff))) {
+                char text[24];
+
+                /* An empty container shows nothing. */
+                if (magazine == 0)
+                    continue;
+                if (magazine == CONTAINER_HUD_LOCKED)
+                    snprintf(text, sizeof text, "+locked");
+                else
+                    snprintf(text, sizeof text, "+%d/%d", magazine, item_container_slots((int)(code & 0xff)));
+                drawtext(text, (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS | PLAIN_FLAG, red, green, blue, 1.0f);
             } else if (type->is_gun ? magazine == GUN_HUD_NOTHING : type->ammo < 1) {
                 continue;
             } else if (rounds < 1) {
@@ -274,12 +335,15 @@ void __cdecl drawhud(int player)
         drawmap(index);
     human = &sr_data_human[index];
     phone = &sr_data_item[human->inventory[0].items[0]];
-    if (0 < human->inventory[0].count && phone->type == ITEM_PHONE)
-        draw_phone(phone);
+    if (0 < human->inventory[0].count && item_is_phone(phone->type))
+        draw_phone(phone, sr_data_player[player].team);
     draw_labels(player, human);
     draw_hands(&sr_data_player[player]);
+    if (sr_data_player[player].human_id == index)
+        container_list_draw(player);
     draw_pack(&sr_data_player[player]);
     draw_vehicle(&sr_data_player[player], human);
+    draw_prop(human);
     if (scope == -1)
         draw_aim_marks(&sr_data_player[player]);
 }

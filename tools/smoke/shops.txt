@@ -1,0 +1,77 @@
+# The shops of examples/shops in the Demo.
+# tabs, food, goods, goods_2 and sell are the menu of the corner store in a building of the game. bought has two sodas in the pockets, the 9mm is sold
+# out and the sale has a price for each item that the player carries. The kiosk is a prop with its own shop.
+# Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/shops work/shop_files/overrosa/mods
+#   write the line demo.shops in work/shop_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/shops.txt --game work/orig_game --files work/shop_files
+
+click Demo
+wait 60
+teleport -36 0 20
+wait 40
+look 90 0
+wait 10
+shot store
+keys tab 4
+wait 10
+shot tabs
+click Food
+wait 10
+shot food
+click Soda
+wait 20
+click Soda
+wait 20
+click Sandwich
+wait 20
+heard demo.shops:register
+shot bought
+click Back
+wait 10
+click Goods
+wait 10
+shot goods
+click 9mm
+wait 20
+shot sold_out
+click Page Down
+wait 10
+shot goods_2
+click Back
+wait 10
+click Sell
+wait 10
+shot sell
+click Soda
+wait 20
+shot sold
+click Back
+wait 10
+click Done
+wait 10
+teleport 37 0 -20
+wait 40
+look 90 0
+wait 20
+give demo.shops:kiosk_kit 0
+wait 60
+keys fire 4
+wait 60
+shot kiosk
+freecam 60 4 1
+wait 5
+shot kiosk_side
+view first
+wait 10
+keys tab 4
+wait 10
+shot kiosk_menu
+click Soda
+wait 20
+click Soda
+wait 20
+click Soda
+wait 20
+shot limit
+leave

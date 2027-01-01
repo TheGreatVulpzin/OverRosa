@@ -1,0 +1,66 @@
+# The three explosions in the Demo, each with a barrel of examples/explosions, a car and two people. The low poly one of overrosa.lib comes first.
+# The captures NAME_* show the first second, one for every 6 frames. NAME_late_* show the rest.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/explosions work/boom_files/overrosa/mods --smooth --force
+#   write the line demo.explosions in work/boom_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/explosions.txt --game work/orig_game --files work/boom_files
+
+click Demo
+wait 60
+teleport 0 0 -10
+wait 40
+keys 1 4
+look 180 0
+wait 100
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:barrel 13 0 0 0
+wait 20
+shot game_before
+destroy
+keys none 60 game 6
+keys none 270 game_late 27
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:cartoon_barrel 13 0 0 0
+wait 20
+shot cartoon_before
+destroy
+keys none 60 cartoon 6
+keys none 270 cartoon_late 27
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:realistic_barrel 13 0 0 0
+wait 20
+shot realistic_before
+destroy
+keys none 60 realistic 6
+keys none 270 realistic_late 27
+cleanup
+wait 60
+leave

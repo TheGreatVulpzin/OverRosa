@@ -62,4 +62,4 @@ Loading sets the voice key to V before it reads the file. Saving uses the curren
 The options menu of the native client also has these two settings:
 
 - **Field of View** (the key `fov=`, 60 to 120, 90 by default): the angle of the view from side to side in degrees. 90 is the angle of the original game. The zoom makes the angle of the option smaller.
-- **Key Bindings** (the keys `bind_<action>=`): the key of each action (`docs/client/input.md`).
+- **Keybindings**: the key of each action (`docs/client/input.md`). The tab `Game` has the keys of the game (the keys `bind_<action>=`). The tab `Mods` has the keys of the active mods (the file `overrosa/keybindings.ini`).

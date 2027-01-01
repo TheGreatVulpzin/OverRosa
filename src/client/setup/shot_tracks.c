@@ -17,7 +17,7 @@ enum { TRACKS = 256, FLIGHT_TICKS = 600, TICK_SLACK = 2 };
 
 typedef struct ShotTrack {
     int used;
-    int gun, bullet, tick;
+    int gun, bullet, shooter, tick;
     vec3 pos, vel;
 } ShotTrack;
 
@@ -29,7 +29,7 @@ void shot_tracks_clear(void)
     memset(tracks, 0, sizeof tracks);
 }
 
-void shot_tracks_add(int gun, int bullet, const vec3 *pos, const vec3 *vel, int tick)
+void shot_tracks_add(int gun, int bullet, int shooter, const vec3 *pos, const vec3 *vel, int tick)
 {
     ShotTrack *t = &tracks[next];
 
@@ -37,6 +37,7 @@ void shot_tracks_add(int gun, int bullet, const vec3 *pos, const vec3 *vel, int 
     t->used = 1;
     t->gun = gun;
     t->bullet = bullet;
+    t->shooter = shooter;
     t->tick = tick;
     t->pos = *pos;
     t->vel = *vel;
@@ -70,12 +71,12 @@ static float line_distance(const vec3 *from, const vec3 *to, const vec3 *place)
     return vectordistance(&near_point, place);
 }
 
-int shot_tracks_find(const vec3 *pos, int tick, int *bullet)
+int shot_tracks_find(const vec3 *pos, int tick, int *bullet, int *shooter)
 {
     float best = 1.0f;
     int i, gun = -1;
 
-    *bullet = -1;
+    *bullet = *shooter = -1;
     for (i = 0; i < TRACKS; i++) {
         const ShotTrack *t = &tracks[i];
         const int age = (int)((unsigned)tick - (unsigned)t->tick);
@@ -97,6 +98,7 @@ int shot_tracks_find(const vec3 *pos, int tick, int *bullet)
                     best = part;
                     gun = t->gun;
                     *bullet = t->bullet;
+                    *shooter = t->shooter;
                 }
             }
         }

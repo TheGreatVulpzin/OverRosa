@@ -1,0 +1,96 @@
+# The doors and the crate of examples/props in the Demo. The scene props_chest.txt has the chest, the sign and the hatch.
+# The captures door_* show a door that opens, a walk through it and a push. The captures vault_* show the lock and the key.
+# The captures crate_* show the damage.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/props work/prop_files/overrosa/mods --force
+#   write the line demo.props in work/prop_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/props.txt --game work/orig_game --files work/prop_files
+
+click Demo
+wait 60
+give overrosa:m16 0
+give overrosa:m16_magazine 1
+wait 30
+keys shift+r 6
+wait 40
+teleport 6 0 0
+wait 40
+look 90 0
+wait 80
+place demo.props:wood_door 1.6 0 0.02 0
+wait 20
+shot door_closed
+keys e 4
+wait 50
+heard demo.props:door_open
+shot door_open
+freecam 90 3 0.6
+wait 5
+shot door_open_side
+view first
+keys w 60
+wait 20
+freecam 90 4 0.8
+wait 5
+shot door_through
+view first
+
+# The shop door: the player walks into it with no use key. It opens, and the spring closes it behind the player.
+teleport 0 0 4
+wait 40
+place demo.props:shop_door 1.6 0 0.02 0
+wait 20
+keys w 100 push 20
+freecam 90 3 0.8
+wait 5
+shot push_side
+view first
+
+# The player leaves the doorway, so the shop door closes. The crate breaks from shots, and a bandage falls out.
+teleport -3 0 4
+wait 40
+look 90 32
+aim
+wait 150
+heard demo.props:door_close
+place demo.props:crate 2.2 0 0.02 0
+wait 20
+shot crate_whole
+keys fire 6
+wait 20
+keys fire 6
+wait 20
+keys fire 6
+wait 20
+keys fire 6
+wait 3
+shot crate_hit
+keys fire 30
+wait 60
+shot crate_after
+aim
+
+# The locked vault door. The key opens the lock, and then the use key opens the door.
+teleport 6 0 0
+wait 40
+look 90 0
+wait 80
+place demo.props:vault_door 1.6 0 0.02 0
+wait 20
+shot vault_locked
+keys e 4
+wait 20
+heard demo.props:rattle
+give demo.props:vault_key 0
+wait 30
+keys fire 4
+wait 20
+shot vault_unlocked
+keys e 4
+wait 120
+shot vault_open
+freecam 90 3 0.6
+wait 5
+shot vault_open_side
+view first
+motion end

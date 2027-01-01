@@ -14,7 +14,7 @@ typedef union AudioSound { struct {
     int object;                          /* +0x0004 Audio source and voice frame access */
     int kind;                            /* +0x0008 Audio source and voice frame access */
     int keep_alive;                      /* +0x000c Audio source and voice frame access */
-    uint8_t pad_0010[0x4];
+    int mod;                             /* +0x0010 0: a sound of the game. Else the place + 1 in sound_mods.c. The original has no use for it */
     uint32_t source;                     /* +0x0014 Audio source and voice frame access */
 }; uint8_t lf_raw[0x18]; } AudioSound;
 SR_STATIC_ASSERT(sizeof(AudioSound) == 0x18, "AudioSound");

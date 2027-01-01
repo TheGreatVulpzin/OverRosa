@@ -15,7 +15,7 @@
  *   ...
  *
  * Each record has its number in it, so nobody counts and the two sides cannot disagree. A client gets the text with no keys of the server
- * (MOD_KEY_SERVER). A record of a mod with unsafe_limits=yes has that line after its number, and then the reader takes its values past the limits
+ * (MOD_KEY_SERVER). A record of a mod with unsafe_limits=true has that line after its number, and then the reader takes its values past the limits
  * with MOD_KEY_PLAY. The reader of this text is tolerant, because it can come from a newer server: a type or a key that it does not know is left
  * out, and a record that it cannot read does not move the others.
  */
@@ -56,24 +56,32 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
 #define MOD_TABLE_ISSUES 8
 #define MOD_TABLE_ISSUE_SIZE (MESSAGE_SIZE + 128)
 
-/* A file of records of a mod. */
+/* A file of records of a mod: a file of content/, or the text in the file of a city, a building or a block (map_check.h). */
 typedef struct ModSource {
     char mod[MOD_NAME_SIZE];
     char file[MOD_SOURCE_PATH_SIZE]; /* where the bytes are: a path for the read function */
+    const char *text;                /* of a map file: its records, or an empty text. NULL for a file of content/ */
+    size_t length;
 } ModSource;
 
 /* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */
 typedef int (*ModReadFn)(void *context, const char *file, char *buffer, size_t size);
 
+#define MOD_SECTIONS_MAX 65536 /* of all the mods together */
 #define MOD_RECORDS_FORMAT 1
 #define MOD_RECORDS_NAME "records.ini"
 
 /* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. The place of a thing of a mod is its
  * number less the first number of the type. The things of the game that a patch changed come after the last place of the mods. An entry with an
- * empty "mod" holds nothing: the text has no record with that number. */
+ * empty "mod" holds nothing: the text has no record with that number.
+ *
+ * A type with many possible numbers and no things of the game can have a table that grows. Then "entries" is NULL or comes from malloc, "room" is its
+ * number of entries, and only the places below "count" are there. */
 typedef struct ModTable {
     const ModType *type;
-    void *entries; /* room for mod_type_places(type) */
+    void *entries; /* room for mod_type_places(type), or for "room" when the table grows */
+    int grows;
+    int room;
     size_t entry_size;
     size_t record_at; /* the place of the record in an entry */
     size_t unsafe_at; /* the place of an int in an entry that gets 1 for a record with unsafe_limits, or 0 for no such int */

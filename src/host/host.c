@@ -146,7 +146,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
 HostScan *host_scan(const HostConfig *config)
 {
     HostScan *scan;
-    HostChoices choices;
+    HostChoices choices = {0};
     OfferLimits limits;
 
     if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||
@@ -675,7 +675,7 @@ static void state_keep(Host *host, Entry *entry, const uint8_t *packet, size_t l
 /* Say if a packet is about an entity of the game, so its meaning changes when the index of the entity is used again. */
 static int names_entity(const uint8_t *packet)
 {
-    return packet[4] == WIRE_TYPE_APPEARANCE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
+    return packet[4] == WIRE_TYPE_APPEARANCE || packet[4] == WIRE_TYPE_ENTITY_STATE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
            (packet[4] == WIRE_TYPE_TAG && packet[5] >= WIRE_TAG_HUMAN && packet[5] <= WIRE_TAG_OBJECT);
 }
 
@@ -1071,6 +1071,105 @@ size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *mark
     }
     length = wire_marker_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireStatus wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || status == NULL || out == NULL || status->slot < 0 || status->slot > 255 || status->status < 0 ||
+        status->status > 65535 || status->seconds < 0)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    wire.slot = (uint8_t)status->slot;
+    wire.status = (uint16_t)status->status;
+    wire.seconds = (uint32_t)status->seconds;
+    length = wire_status_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireShop wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || shop == NULL || out == NULL || shop->shop < 1 || shop->shop > 65535 || shop->part < 0 ||
+        shop->part >= WIRE_SHOP_PARTS || shop->count < 0 || shop->count > WIRE_SHOP_PART_ROWS || (shop->count > 0 && shop->rows == NULL))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.shop = (uint16_t)shop->shop;
+    wire.part = (uint8_t)shop->part;
+    wire.count = shop->count;
+    if (shop->count > 0)
+        memcpy(wire.rows, shop->rows, (size_t)shop->count * sizeof wire.rows[0]);
+    length = wire_shop_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTeam wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || team == NULL || out == NULL || team->team < 0 || team->team >= WIRE_TEAMS || team->part < 0 ||
+        team->part >= WIRE_TEAM_PARTS || (team->has_value != 0 && team->has_value != 1))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.team = (uint16_t)team->team;
+    wire.part = (uint8_t)team->part;
+    wire.has_value = team->has_value;
+    if (team->has_value && team->part == WIRE_TEAM_BASE)
+        memcpy(wire.base, team->base, sizeof wire.base);
+    if (team->has_value && team->part == WIRE_TEAM_PRICE)
+        wire.price = team->price;
+    length = wire_team_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_entity_state(Host *host, const HostAddress *to, const HostEntityState *state, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireEntityState wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || state == NULL || out == NULL || (state->entity != WIRE_LOOK_ITEM && state->entity != WIRE_LOOK_OBJECT) ||
+        state->index < 0 || state->index >= WIRE_LOOK_INDEX_MAX || (state->game & ~(unsigned)WIRE_ENTITY_STATE_FLAGS) != 0)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.entity = (uint8_t)state->entity;
+    wire.index = (uint16_t)state->index;
+    wire.own = state->own;
+    wire.game = (uint8_t)state->game;
+    length = wire_entity_state_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_mission(Host *host, const HostAddress *to, const HostMission *mission, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || mission == NULL || out == NULL)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    length = entry != NULL ? wire_mission_write(out, WIRE_GAME_PACKET_MAX, mission) : 0;
+    return length > 0 ? send_ready(host, entry, BUDGET_SCENE, out, length, now_ms) : 0;
 }
 
 static int style_fill(WireStyle *wire, const HostStyle *style)

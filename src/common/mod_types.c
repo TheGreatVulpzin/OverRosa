@@ -2,12 +2,25 @@
 #include "action_records.h"
 #include "body_records.h"
 #include "bullet_records.h"
+#include "combat_records.h"
 #include "effect_records.h"
+#include "input_records.h"
 #include "item_records.h"
+#include "map_records.h"
+#include "mission_records.h"
 #include "mod_keys.h"
+#include "prop_records.h"
+#include "shop_records.h"
+#include "sky_records.h"
+#include "sound_records.h"
+#include "status_records.h"
+#include "team_records.h"
+#include "ui_records.h"
 #include "vehicle_records.h"
 
-static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_body, &mod_type_bullet, &mod_type_effect, &mod_type_action};
+static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_prop, &mod_type_body, &mod_type_bullet, &mod_type_effect, &mod_type_action,
+                                     &mod_type_status, &mod_type_shop, &mod_type_location, &mod_type_spawn_point, &mod_type_placement, &mod_type_light, &mod_type_team,
+                                     &mod_type_mission, &mod_type_sound, &mod_type_ui, &mod_type_combat, &mod_type_input, &mod_type_sky};
 
 int mod_type_count(void)
 {

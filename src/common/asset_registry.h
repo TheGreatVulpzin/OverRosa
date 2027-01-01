@@ -83,7 +83,7 @@ typedef struct AssetKindInfo {
      * a slot of the base and gets no number. */
     const char *const *base_names;
     int base_count;
-    /* A second extension for the same names (a compressed picture next to a PNG), or NULL. When a mod holds both files of a name, the
+    /* A second extension for the same names (a compressed picture next to a PNG, an OGG file next to a WAV), or NULL. When a mod holds both files of a name, the
      * file of the main extension is not used: the alternative wins (asset_core_registry_file). */
     const char *alt_extension;
 } AssetKindInfo;

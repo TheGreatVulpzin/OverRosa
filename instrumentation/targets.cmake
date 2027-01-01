@@ -202,6 +202,27 @@ target_include_directories(test_effects PRIVATE src/common)
 target_compile_options(test_effects PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_effects PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The sound records, and the rules that say which sound plays.
+add_executable(test_sounds instrumentation/tests/test_sounds.c src/client/audio/sound_mods.c src/client/audio/sound_loops.c
+    src/client/setup/location_places.c
+    ${MOD_RECORD_SOURCES} src/common/name_rules.c)
+target_include_directories(test_sounds PRIVATE src/include src/platform src/client src/client/native ${SV_REWRITTEN_INCLUDES})
+target_compile_options(test_sounds PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_compile_definitions(test_sounds PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES)
+
+# The decoder of the OGG files, with a real file.
+add_executable(test_ogg instrumentation/tests/test_ogg.c ${OGG_DECODE_SOURCES} ${VORBIS_SOURCES} src/common/media_check.c)
+target_include_directories(test_ogg PRIVATE src/common src/client)
+target_compile_options(test_ogg PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_compile_definitions(test_ogg PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The movement of the parts of the effects.
+add_executable(test_effect_parts instrumentation/tests/test_effect_parts.c src/client/render/effect_parts.c src/client/render/camera_shake.c src/common/vectors.c
+    src/platform/x87_math.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
+target_include_directories(test_effect_parts PRIVATE src/include src/platform src/client src/client/native ${SV_REWRITTEN_INCLUDES})
+target_compile_options(test_effect_parts PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_compile_definitions(test_effect_parts PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OS_DIRECT SR_OVERROSA_TABLES)
+
 # The body records and the body catalog (slice S5d).
 add_executable(test_body instrumentation/tests/test_body.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
 target_include_directories(test_body PRIVATE src/common)
@@ -319,6 +340,11 @@ set_property(TARGET test_script_vm PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$
 set_property(SOURCE instrumentation/tests/test_script_vm.c APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/script/script_vm.c")
 
 # Golden bytes of the OverRosa packets: a change of a byte is a decision (docs/api-snapshot.txt, docs/changes-for-hosts.md).
+add_executable(test_planets instrumentation/tests/test_planets.c src/client/render/planets.c src/client/render/star_table.c)
+target_include_directories(test_planets PRIVATE src/client)
+target_compile_options(test_planets PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_planets PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c src/common/utf8.c)
 target_include_directories(test_wire_golden PRIVATE src/common instrumentation/tests)
 target_compile_options(test_wire_golden PRIVATE /W4 /WX /utf-8)
@@ -332,6 +358,13 @@ target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_pack PRIVATE ws2_32 bcrypt)
+
+# The map tool: lists the places of a map that a mod can name (docs/pack.md).
+add_executable(overrosa_map src/tools/overrosa_map.c src/common/map_read.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c
+    src/common/block_chunks.c src/common/chunk_file.c src/common/name_rules.c)
+target_include_directories(overrosa_map PRIVATE src/common)
+target_compile_options(overrosa_map PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(overrosa_map PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_executable(host_probe instrumentation/tests/host_probe.c src/client/overrosa/fetch.c src/client/overrosa/fetch_winsock.c
     src/common/wire.c src/common/utf8.c src/common/offer.c
@@ -505,6 +538,42 @@ target_compile_options(test_item_mounts PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_item_mounts PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_item_mounts PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The containers of the items.
+add_executable(test_item_containers instrumentation/tests/test_item_containers.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_item_containers PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_item_containers PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_item_containers PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_item_containers PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_item_containers PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The phone, the key and the money of the items.
+add_executable(test_item_parts instrumentation/tests/test_item_parts.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_item_parts PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_item_parts PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_item_parts PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_item_parts PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_item_parts PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The props of the mods: crates, static things and doors.
+add_executable(test_prop_mods instrumentation/tests/test_prop_mods.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_prop_mods PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_prop_mods PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_prop_mods PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_prop_mods PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_prop_mods PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The actions of the mods (actions.h).
 add_executable(test_actions instrumentation/tests/test_actions.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
@@ -516,6 +585,30 @@ target_compile_definitions(test_actions PRIVATE _CRT_SECURE_NO_WARNINGS SR_STAND
 target_compile_options(test_actions PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_actions PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_actions PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The shops of the mods (shops.h).
+add_executable(test_shops instrumentation/tests/test_shops.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_shops PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_shops PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_shops PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_shops PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_shops PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The locations, the spawn points and the placements (map_places.h).
+add_executable(test_map_places instrumentation/tests/test_map_places.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_map_places PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_map_places PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_map_places PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_map_places PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_map_places PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_executable(test_vehicle_mods instrumentation/tests/test_vehicle_mods.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c

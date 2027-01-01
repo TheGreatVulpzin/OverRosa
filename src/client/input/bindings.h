@@ -3,10 +3,11 @@
 #define CL_INPUT_BINDINGS_H
 
 #include "input/keyboard.h"
+#include "key_codes.h"
 #include "sr_runtime.h"
 
 /* A binding below this number is an SDL scancode. From it on, the binding is a mouse button: the number is the bit of the SDL button mask. */
-enum { BIND_MOUSE = 1000, BIND_MOUSE_BUTTONS = 5 };
+enum { BIND_MOUSE = KEY_CODE_MOUSE, BIND_MOUSE_BUTTONS = KEY_CODE_MOUSE_BUTTONS };
 
 /* The slots 1 to 5 stay together and in order. The key of ACTION_VOICE is in the voice options, so the voice menu and the key menu change the same one. */
 typedef enum GameAction {
@@ -14,7 +15,7 @@ typedef enum GameAction {
     ACTION_GEAR,
     ACTION_USE, ACTION_RELOAD, ACTION_SWAP, ACTION_DROP, ACTION_OTHER_HAND, ACTION_LEAVE,
     ACTION_SLOT_1, ACTION_SLOT_2, ACTION_SLOT_3, ACTION_SLOT_4, ACTION_SLOT_5,
-    ACTION_MENU, ACTION_INFO, ACTION_CHAT, ACTION_VOICE, ACTION_TALK, ACTION_YELL, ACTION_WHISPER,
+    ACTION_MENU, ACTION_INFO, ACTION_STATUSES, ACTION_PREVIOUS_PAGE, ACTION_NEXT_PAGE, ACTION_CHAT, ACTION_VOICE, ACTION_TALK, ACTION_YELL, ACTION_WHISPER,
     ACTION_COUNT
 } GameAction;
 
@@ -23,7 +24,8 @@ enum {
     DEFAULT_ACTION_FORWARD = KEY_W, DEFAULT_ACTION_BACK = KEY_S, DEFAULT_ACTION_LEFT = KEY_A, DEFAULT_ACTION_RIGHT = KEY_D,
     DEFAULT_ACTION_JUMP = KEY_SPACE, DEFAULT_ACTION_CROUCH = KEY_CONTROL, DEFAULT_ACTION_USE = KEY_E, DEFAULT_ACTION_RELOAD = KEY_R,
     DEFAULT_ACTION_SWAP = KEY_F, DEFAULT_ACTION_DROP = KEY_GRAVE, DEFAULT_ACTION_OTHER_HAND = KEY_SHIFT, DEFAULT_ACTION_LEAVE = KEY_DELETE,
-    DEFAULT_ACTION_SLOT_1 = KEY_1, DEFAULT_ACTION_MENU = KEY_TAB, DEFAULT_ACTION_INFO = KEY_C, DEFAULT_ACTION_TALK = KEY_T,
+    DEFAULT_ACTION_SLOT_1 = KEY_1, DEFAULT_ACTION_MENU = KEY_TAB, DEFAULT_ACTION_INFO = KEY_C, DEFAULT_ACTION_STATUSES = KEY_J,
+    DEFAULT_ACTION_PREVIOUS_PAGE = KEY_PAGE_UP, DEFAULT_ACTION_NEXT_PAGE = KEY_PAGE_DOWN, DEFAULT_ACTION_TALK = KEY_T,
     DEFAULT_ACTION_YELL = KEY_Y, DEFAULT_ACTION_WHISPER = KEY_U
 };
 
@@ -34,12 +36,15 @@ int binding_pressed(int action);
 int chat_key_pressed(void);
 /* The text of the key of an action, in letters that the fonts have. */
 const char *binding_name(int action);
+/* The same for a code of key_codes.h. */
+const char *binding_code_name(int code);
+int binding_code_down(int code);
 /* Give an action a key or a mouse button. */
 void binding_set(int action, int code);
 /* Set all actions to their start values, and read or write them in config.txt. */
 void bindings_reset(void);
 void bindings_load_save(int save, void *file);
-/* The menu that changes the keys. It returns when the player leaves it. */
+/* The menu that changes the keys of the game and the keys of the mods. It returns when the player leaves it. */
 void bindingsmenu(void);
 
 #define action_held(action) binding_held(action)
@@ -64,7 +69,11 @@ void bindingsmenu(void);
 #define NAME_ACTION_FIRE "Left-click"
 #define NAME_ACTION_SLOT_2 "2"
 #define NAME_ACTION_SLOT_5 "5"
+#define NAME_ACTION_USE "E"
 #define NAME_ACTION_MENU "Tab"
+#define NAME_ACTION_STATUSES "J"
+#define NAME_ACTION_PREVIOUS_PAGE "Page Up"
+#define NAME_ACTION_NEXT_PAGE "Page Down"
 #endif
 
 #endif /* CL_INPUT_BINDINGS_H */

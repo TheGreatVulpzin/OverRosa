@@ -126,6 +126,18 @@ int main(int argc, char **argv)
     ROUND("world_hour_forever", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_HOUR, 1, 0, 1830, {0, 0, 0, 0}});
     ROUND("world_clear", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_AMBIENT, 0, 0, 0, {0, 0, 0, 0}});
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
+    ROUND("status", WireStatus, wire_status_write, wire_status_read, {2, 258, 200});
+    ROUND("status_clear", WireStatus, wire_status_write, wire_status_read, {15, 0, 0});
+    ROUND("shop", WireShop, wire_shop_write, wire_shop_read, {258, 3, 2, {{1, WIRE_SHOP_LIMIT, 5, 1500}, {15, 0, WIRE_SHOP_NO_STOCK, 70000}}});
+    ROUND("shop_clear", WireShop, wire_shop_write, wire_shop_read, {258, 3, 0, {{0, 0, 0, 0}}});
+    ROUND("team_base", WireTeam, wire_team_write, wire_team_read, {255, WIRE_TEAM_BASE, 1, {1600.0f, 1064.0f}, 0});
+    ROUND("team_price", WireTeam, wire_team_write, wire_team_read, {8, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 70000});
+    ROUND("team_clear", WireTeam, wire_team_write, wire_team_read, {8, WIRE_TEAM_PRICE, 0, {0.0f, 0.0f}, 0});
+    ROUND("entity_state", WireEntityState, wire_entity_state_write, wire_entity_state_read, {WIRE_LOOK_OBJECT, 258, 0x80000005u, WIRE_ENTITY_STATE_FLAGS});
+    ROUND("entity_state_off", WireEntityState, wire_entity_state_write, wire_entity_state_read, {WIRE_LOOK_ITEM, 4095, 0, 0});
+    ROUND("mission", WireMission, wire_mission_write, wire_mission_read,
+          {47, 258, 2, WIRE_MISSION_FLAGS, 3, 17, 70000, 1500, 600, 2, {{WIRE_OBJECTIVE_COMPLETE, 1, 1}, {0, 2, 300}}, "7th Street", "Base", "Go"});
+    ROUND("mission_clear", WireMission, wire_mission_write, wire_mission_read, {63, WIRE_NO_MISSION});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
     ROUND("tag_accents", WireTag, wire_tag_write, wire_tag_read,

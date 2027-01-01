@@ -8,13 +8,16 @@
 #include "economy.h"
 #include "events.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "items.h"
+#include "mission_mods.h"
 #include "humans.h"
 #include "objects.h"
 #include "player.h"
 #include "scenario.h"
 #include "server.h"
 #include "sr_os.h"
+#include "shops.h"
 #include "sr_server.h"
 #include "system.h"
 #include "util.h"
@@ -29,6 +32,7 @@ static void reset_purchases(void)
             --sr_players[i].num_cars;
         sr_players[i].small_bills = 0;
     }
+    shops_reset_purchases();
 }
 
 static void expire_bot(Player *p)
@@ -79,6 +83,16 @@ static void world_test_items(void)
     createobject(11, &pos, NULL, rot, 0);
 }
 
+/* The team whose line of news comes at this place of the list, or -1 after the last one. */
+static int team_with_news(int place)
+{
+    int team;
+    for (team = 0; team < team_end(); ++team)
+        if (team_in_play(team) && place-- == 0)
+            return team;
+    return -1;
+}
+
 void logicsimulation_world(void)
 {
     int i, team, slot, stale;
@@ -112,8 +126,8 @@ void logicsimulation_world(void)
         return;
     }
     stale = 16;
-    for (team = 0; team < 5; ++team) {
-        g_market.stocks[team].price_int = (int)g_market.stocks[team].price;
+    for (team = 0; team < team_end(); ++team) {
+        TEAM_STOCK(team)->price_int = (int)TEAM_STOCK(team)->price;
         for (slot = 0; slot < 16; ++slot) {
             Mission *m = &team_missions(team)[slot];
             if (m->active && m->expire < g_game_world.clock)
@@ -141,20 +155,17 @@ void logicsimulation_world(void)
     if (phase < 0x4b1 && (int)phase % 120 == 0)
         logic_farbslist((int)phase / 120 - 1);
     phase = (uint32_t)(g_game_world.clock % 0x1a5e0);
-    if (phase < 600 && phase % 120 == 0) {
+    if (phase % 120 == 0 && (team = team_with_news((int)(phase / 120))) != -1) {
         int manager;
-        team = (int)(phase / 120);
-        if (team > 4)
-            team = 4;
         manager = *(int *)TEAM_FIELD(team0_manager, team);
         if (manager == -1)
-            sprintf(g_world_msg, "%s open", g_teamname[team]);
+            snprintf(g_world_msg, sizeof g_world_msg, "%s open", team_title(team));
         else
-            sprintf(g_world_msg, "%s manager: %s", g_teamname[team], sr_players[manager].name);
+            snprintf(g_world_msg, sizeof g_world_msg, "%s manager: %s", team_title(team), sr_players[manager].name);
         sr_createevent_message(0, g_world_msg, -1, 0);
-        if (g_market.stocks[team].shares > 0) {
-            sprintf(g_world_msg, "%s market cap: $", g_teamname[team]);
-            stale = (int)((double)g_market.stocks[team].price * g_market.stocks[team].shares);
+        if (team_has_shares(team) && TEAM_STOCK(team)->shares > 0) {
+            snprintf(g_world_msg, sizeof g_world_msg, "%s market cap: $", team_title(team));
+            stale = (int)((double)TEAM_STOCK(team)->price * TEAM_STOCK(team)->shares);
             sprintf_comma(g_world_digits, stale);
             strcat(g_world_msg, g_world_digits);
             sr_createevent_message(0, g_world_msg, -1, 0);
@@ -185,7 +196,7 @@ void logicsimulation_world(void)
             continue;
         h = &sr_humans[p->human_id];
         team = p->team;
-        if (team >= 0 && team < 5) {
+        if (team_in_play(team)) {
             if (!(p->input_buttons & 0x40000)) {
                 p->leave_ticks = 0;
             } else if (!pointinsidebase(&h->pos.x, team, 0) && ++p->leave_ticks > 0xb3) {
@@ -194,8 +205,12 @@ void logicsimulation_world(void)
                 if (*manager == i)
                     *manager = -1;
                 p->team = 7;
+#ifdef SR_OVERROSA_TABLES
+                h->team = TEAM_NONE;
+#else
                 /* The body receives the value left by the earlier loops. */
                 h->team = stale;
+#endif
                 createevent_updateplayer(i);
                 createevent_updateplayer_finance(i);
             }
@@ -205,12 +220,14 @@ void logicsimulation_world(void)
                 logic_setteammanager(team, i);
         }
         if (p->team == 7) {
-            for (team = 0; team < 5; ++team)
-                if (pointinsidebasesafe(&h->pos.x, team, 0)) {
+            for (team = 0; team < team_end(); ++team)
+                if (team_in_play(team) && pointinsidebasesafe(&h->pos.x, team, 0)) {
                     int manager = *(int *)TEAM_FIELD(team0_manager, team);
+                    int manager_there = manager != -1 && sr_players[manager].human_id != -1 &&
+                        pointinsidebasesafe(&sr_humans[sr_players[manager].human_id].pos.x, team, 0);
                     h->protect_timer = 0;
-                    if (manager == -1 || (sr_players[manager].human_id != -1 &&
-                        pointinsidebasesafe(&sr_humans[sr_players[manager].human_id].pos.x, team, 0))) {
+                    team_tell_visitor(i, team, manager != -1, manager_there);
+                    if (team_lets_in(team, manager != -1, manager_there)) {
                         h->team = team;
                         p->team = team;
                         createevent_updateplayer(i);
@@ -219,7 +236,7 @@ void logicsimulation_world(void)
             stale = 5;
         }
     }
-    for (team = 0; team < 5; ++team)
+    for (team = 0; team < team_end(); ++team)
         for (slot = 0; slot < 16; ++slot) {
             Mission *m = &team_missions(team)[slot];
             if (m->active && sr_items[m->item].time_to_live > 0)
@@ -278,6 +295,9 @@ void logicsimulation_round(void)
                 pos.x = (float)((double)((os_rand() & 255) - 127) * 4.0 * 0.0078125 + pos.x);
                 pos.z = (float)((double)((os_rand() & 255) - 127) * 4.0 * 0.0078125 + pos.z);
                 angle = (float)((double)*(float *)TEAM_FIELD(team0_angle, team) - 1.570796326795);
+#ifdef SR_OVERROSA_TABLES
+                team_player_place(team, &pos, &angle);
+#endif
                 resetorientation(rot);
                 rotateorientation(rot, &rot[1], angle);
                 human = createhuman(&pos.x, &rot[0].x, i);
@@ -321,7 +341,7 @@ void logicsimulation_round(void)
                             break;
                         }
                     }
-                    round_phones(team, 0x458 + team * 0x457);
+                    round_phones(team, team_phone(team) + 1);
                 }
             }
         }
@@ -337,7 +357,7 @@ void logicsimulation_round(void)
         if (t % 0xe10 == 0)
             reset_purchases();
         for (i = 0; i < SR_ITEM_CAPACITY; ++i)
-            if (sr_items[i].active && sr_items[i].type == 16)
+            if (sr_items[i].active && (sr_items[i].type == 16 || item_is_money(sr_items[i].type)))
                 no_money = 0;
         for (team = 0; team < 3; ++team)
             if (*(int *)TEAM_FIELD(team0_members, team) > 0)
@@ -349,6 +369,8 @@ void logicsimulation_round(void)
                             sr_items[m->item].time_to_live = 0xffff;
                     }
                 }
+        if (mission_mods_run())
+            no_money = 0;
         if (no_money && t > 60) {
             t = 60;
             sr_game.timer = 60;

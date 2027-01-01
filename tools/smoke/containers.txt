@@ -1,0 +1,138 @@
+# The bag, the pouch and the safe of examples/containers in the Demo. The load key puts the item of the left hand in the container of the right hand.
+# The captures list_* show the things in the bag. The wheel chooses the third one, and the reload key takes it to the left hand.
+# The captures bag_* show the bag alone after the gun went in, and the gun again when it comes out. The captures safe_* show the lock and the lid.
+# The captures help_* show the lines of F1.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/containers work/container_files/overrosa/mods --force
+#   write the line demo.containers in work/container_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/containers.txt --game work/orig_game --files work/container_files
+
+click Demo
+wait 60
+teleport 6 0 0
+wait 40
+look 90 0
+give demo.containers:duffel_bag 0
+give overrosa:mp5 1
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_before
+view first
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_stored
+view first
+wait 10
+shot bag_eyes
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_back
+view first
+give demo.containers:duffel_bag 0
+wait 30
+give overrosa:mp5 1
+wait 20
+keys shift+r 6
+wait 70
+give overrosa:cash 1
+wait 20
+keys shift+r 6
+wait 70
+give overrosa:bandage 1
+wait 20
+keys shift+r 6
+wait 70
+give overrosa:ak47_magazine 1
+wait 20
+keys shift+r 6
+wait 70
+help on
+wait 10
+shot list_first
+help off
+wheel -2
+wait 20
+shot list_third
+keys r 4
+wait 70
+shot list_taken
+wheel 1
+wait 20
+shot list_next
+help on
+wait 10
+shot help_put
+help off
+give demo.containers:empties_pouch 0
+give overrosa:ak47_magazine 1
+wait 40
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot pouch_refuses
+view first
+give demo.containers:magazine_pouch 0
+give overrosa:ak47_magazine 1
+wait 40
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot pouch_takes
+view first
+give demo.containers:safe 0
+wait 60
+keys fire 4
+wait 30
+heard demo.containers:safe_rattle
+freecam 90 1.2 0.2
+wait 5
+shot safe_locked
+view first
+wait 10
+shot safe_locked_eyes
+give demo.containers:safe 1
+give demo.containers:safe_key 0
+wait 60
+help on
+wait 10
+shot help_unlock
+help off
+keys fire 4
+wait 60
+heard demo.containers:safe_lock
+keys shift+fire 4
+wait 30
+heard demo.containers:safe_open
+freecam 90 1.2 0.2
+wait 5
+shot safe_open
+view first
+wait 10
+shot safe_eyes
+give demo.containers:safe 0
+give demo.containers:safe_key 1
+wait 60
+help on
+wait 10
+shot help_unlock_left
+help off
+keys shift+fire 4
+wait 30
+help on
+wait 10
+shot help_closed
+keys fire 4
+wait 30
+shot help_open
+keys shift+r 6
+wait 70
+shot help_take
+help off
+leave

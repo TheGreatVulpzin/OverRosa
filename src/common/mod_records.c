@@ -75,6 +75,9 @@ static void finish(Reader *r)
     for (k = 0; k < count; k++) {
         const ModKey *key = mod_key_at(r->type, k, NULL);
 
+        /* A client gets no key of the server. */
+        if (r->tolerant && (key->flags & MOD_KEY_SERVER) != 0)
+            continue;
         if ((key->flags & MOD_KEY_NEEDED) != 0 && !mod_seen(&r->seen, key->name)) {
             message_name(why, sizeof why, "missing key", key->name, NULL);
             issue(r, r->line, why);
@@ -321,6 +324,27 @@ int mod_type_place(const ModType *type, int number)
     return number >= type->first_number && number < type->first_number + type->max_records ? number - type->first_number : -1;
 }
 
+/* Make room for a place. Return 0 for no memory. */
+static int make_room(ModTable *table, int place)
+{
+    int room = table->room > 0 ? table->room : 16;
+    char *entries;
+
+    if (!table->grows || place < table->room)
+        return 1;
+    while (room <= place)
+        room *= 2;
+    if (room > table->type->max_records)
+        room = table->type->max_records;
+    entries = realloc(table->entries, (size_t)room * table->entry_size);
+    if (entries == NULL)
+        return 0;
+    memset(entries + (size_t)table->room * table->entry_size, 0, (size_t)(room - table->room) * table->entry_size);
+    table->entries = entries;
+    table->room = room;
+    return 1;
+}
+
 int mod_table_number(const ModTable *table, const char *mod, const char *name)
 {
     int number;
@@ -392,7 +416,28 @@ typedef struct Flat {
     ModTable *table;
     char mod[MOD_REF_SIZE], name[MOD_REF_SIZE], shown[MOD_REF_SIZE * 2];
     int number, has_number;
+    int *seen; /* SEEN_MAX places of the records so far plus 1, each one at the hash of its name or after it. 0 is free */
 } Flat;
+
+#define SEEN_MAX 131072 /* a power of two, and more than the records of a type */
+
+/* Remember a record of a mod. Return 0 when the mod already has a record with this name. */
+static int is_new(Flat *f, int place)
+{
+    const char *name;
+    unsigned at = 2166136261u;
+
+    for (name = f->name; *name != 0; name++)
+        at = (at ^ (unsigned char)(*name >= 'A' && *name <= 'Z' ? *name + 'a' - 'A' : *name)) * 16777619u;
+    for (at = (at ^ at >> 16) % SEEN_MAX; f->seen[at] != 0; at = (at + 1) % SEEN_MAX) {
+        const char *entry = entry_at(f->table, f->seen[at] - 1);
+
+        if (mod_name_equal(entry, f->mod) && mod_name_equal(entry + f->table->record_at, f->name))
+            return 0;
+    }
+    f->seen[at] = place + 1;
+    return 1;
+}
 
 static void flat_open(Flat *f, ModLine *line)
 {
@@ -433,7 +478,7 @@ static int flat_mark(Flat *f, const ModLine *line)
     strcpy(text, line->text);
     value = mod_line_split(text);
     if (value != NULL && mod_name_equal(text, MOD_UNSAFE_KEY)) {
-        f->reader.unsafe = mod_yes_no(value) == 1;
+        f->reader.unsafe = mod_bool(value) == 1;
         return 1;
     }
     if (value == NULL || !mod_name_equal(text, "number"))
@@ -502,12 +547,16 @@ static void flat_close(Flat *f)
     } else if (type->room != NULL) {
         type->room(r->record, &start, &room);
     }
-    entry = entry_at(table, place);
     if (start < 0 || place < start || place >= start + room) {
         note(table, r->line, f->shown, "number: not a number of this kind of record");
         return;
     }
-    if (entry[0] != 0 || (!game && mod_table_find(table, f->mod, f->name) >= 0)) {
+    if (!make_room(table, place)) {
+        note(table, r->line, f->shown, "out of memory");
+        return;
+    }
+    entry = entry_at(table, place);
+    if (entry[0] != 0 || (!game && !is_new(f, place))) {
         note(table, r->line, f->shown, entry[0] != 0 ? "number: another record already has it" : "duplicate section name");
         return;
     }
@@ -526,7 +575,13 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
     ModLine line;
     Flat f = {0};
 
-    memset(table->entries, 0, (size_t)mod_type_places(type) * table->entry_size);
+    if (table->grows) {
+        free(table->entries);
+        table->entries = NULL;
+        table->room = 0;
+    } else {
+        memset(table->entries, 0, (size_t)mod_type_places(type) * table->entry_size);
+    }
     table->count = table->issue_count = 0;
     if (text == NULL || length == 0)
         return 0;
@@ -547,9 +602,10 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
     f.reader.parse = &f.parse;
     f.reader.record = malloc(type->record_size);
     f.reader.tolerant = 1;
-    if (f.parse.records == NULL || f.reader.record == NULL)
+    f.seen = calloc(SEEN_MAX, sizeof *f.seen);
+    if (f.parse.records == NULL || f.reader.record == NULL || f.seen == NULL)
         note(table, 0, "", "out of memory");
-    while (f.parse.records != NULL && f.reader.record != NULL && mod_line_next(&lines, &line)) {
+    while (f.parse.records != NULL && f.reader.record != NULL && f.seen != NULL && mod_line_next(&lines, &line)) {
         if (mod_line_is_header(&line)) {
             char why[MESSAGE_SIZE];
             int reason_line;
@@ -564,6 +620,7 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
         }
     }
     flat_close(&f);
+    free(f.seen);
     free(f.parse.records);
     free(f.reader.record);
     return table->count;

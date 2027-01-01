@@ -58,7 +58,7 @@ int mod_attachment_any(const ModAttachment *attachment);
 /* The effect of an event of the gun, or NULL. */
 const char *mod_attachment_effect(const ModAttachment *attachment, const char *event);
 /* Say if each event is one of "events" (EVENT_BIT). Return 1, or 0 with a text in "why". */
-int mod_attachment_check(const ModAttachment *attachment, unsigned events, char *why, size_t why_size);
+int mod_attachment_check(const ModAttachment *attachment, EntityEvents events, char *why, size_t why_size);
 
 extern const ModKey mod_part_mount[6];
 extern const ModKey mod_part_attachment[3];

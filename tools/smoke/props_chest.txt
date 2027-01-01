@@ -1,0 +1,67 @@
+# The chest, the sign and the hatch of examples/props in the Demo. See props.txt for the doors and for the build of the mod.
+# The captures chest_* show the lock and the list. The captures sign_* show the prompt and the message.
+#   python -I tools/smoke_script.py tools/smoke/props_chest.txt --game work/orig_game --files work/prop_files
+
+click Demo
+wait 60
+give demo.props:vault_key 0
+wait 30
+
+# The chest. The load key puts the item of the hand in, and then takes the chosen one out.
+teleport 6 0 0
+wait 40
+look 90 35
+wait 80
+place demo.props:chest 1.4 0 0.02 0
+wait 20
+shot chest_locked
+keys fire 4
+wait 20
+shot chest_closed
+keys e 4
+wait 20
+give overrosa:cash 0
+wait 30
+keys r 4
+wait 40
+give overrosa:bandage 0
+wait 30
+keys r 4
+wait 40
+give overrosa:ak47_magazine 0
+wait 30
+help on
+wait 5
+shot chest_help_put
+keys r 4
+wait 40
+shot chest_list
+wheel -1
+wait 20
+shot chest_list_second
+keys r 4
+wait 40
+shot chest_taken
+help off
+
+# The sign and the hatch.
+teleport 6 0 0
+wait 40
+look 90 15
+wait 80
+place demo.props:sign 2 0 0 0
+wait 20
+shot sign_prompt
+keys e 4
+wait 20
+shot sign_message
+teleport 0 0 -2
+look 90 40
+wait 80
+place demo.props:hatch 1.5 0 0.02 0
+wait 20
+shot hatch_closed
+keys e 4
+wait 80
+shot hatch_open
+motion end

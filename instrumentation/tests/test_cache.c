@@ -701,10 +701,11 @@ static void test_mod_manager(void)
     put_mod("future", MOD_FORMAT + 1, "");
     put_mod("scripted", MOD_FORMAT, "");
     put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
+    put_text("overrosa/mods/helper/mod.ini", "id=helper\nname=Helper\nversion=1\nformat=2\nlibrary=true\n");
     put_text("overrosa/mods/bad..name/mod.ini", "id=bad..name\nformat=2\n");
     put_text("overrosa/mods/active.txt", "# comment\nb_mod\n\nghost\n  a_mod  \r\nfuture\nscripted\nb_mod\n");
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);
-    check("manager: 6 folders, the bad name is left out", count == 6);
+    check("manager: 6 folders, the bad name and the library are left out", count == 6);
     check("manager: the mods that are on go first, in order",
           count >= 2 && strcmp(mods[0].id, "b_mod") == 0 && mods[0].active && strcmp(mods[1].id, "a_mod") == 0 && mods[1].active);
     check("manager: the rest is by name and off", count == 6 && strcmp(mods[2].id, "future") == 0 && strcmp(mods[3].id, "mismatch") == 0 &&

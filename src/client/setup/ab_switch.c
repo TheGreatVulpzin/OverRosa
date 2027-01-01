@@ -8,7 +8,7 @@ static const char *const names[AB_PASSES] = {
     "sectorshadow", "interiorshadow", "modelshadow", "landscapedepth", "interiordepth", "windows", "atmosphere",
     "wholedepth", "sectors", "landscape", "interior", "models", "sprites",
     "depthcopy", "maskquads", "blur",
-    "scissor", "ssbuild", "ssupload", "isbuild", "isdraw", "msbuild", "msdraw", "overlay", "display", "nocache", "nocacheis", "oldsolver"
+    "scissor", "ssbuild", "ssupload", "isbuild", "isdraw", "msbuild", "msdraw", "overlay", "display", "nocache", "nocacheis", "oldsolver", "sky"
 };
 
 int cl_shadow_models = 1;

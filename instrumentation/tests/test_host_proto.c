@@ -76,7 +76,7 @@ static void build_disk(void)
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     disk_file("mods/cosmetic/model/item_ak47.csm", "CSMo", 4, 300);
     /* "world": a city, required */
-    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/world/data/city.sbc", "city");
 }
 
@@ -800,11 +800,11 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
-/* A mod needs API 2 (a building of version 11) or API 4 (a file of records). An older client gets a clear reason, a newer
+/* A mod needs API 2 (a building of version 1010) or API 4 (a file of records). An older client gets a clear reason, a newer
  * one gets the offer. The offer says the highest API of its mods. */
 static void test_api_gate(void)
 {
-    static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const unsigned char version_1010[4] = {0xf2, 3, 0, 0};
     static const char *const requests[] = {
         "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
         "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
@@ -814,8 +814,8 @@ static void test_api_gate(void)
     OfferStatus status;
 
     disk_clear();
-    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=yes\n");
-    disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
+    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=true\n");
+    disk_file("mods/chunky/data/building/shop.sbb", version_1010, 4, 472);
     status = offer_for(requests[0], &offer, reason);
     check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
     offer_free(&offer);
@@ -823,7 +823,7 @@ static void test_api_gate(void)
     check("api gate: a client of API 2 gets the offer, with api 2", status == OFFER_STATUS_OK && offer.api == 2 && offer.mod_count == 1);
     offer_free(&offer);
 
-    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
     status = offer_for(requests[1], &offer, reason);
     check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 4") != NULL);
@@ -847,7 +847,7 @@ static void test_records(void)
     OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/records/content/a.ini", text);
     memset(&policy_log, 0, sizeof policy_log);
     policy_log.overrosa = HOST_ACCEPT;
@@ -869,8 +869,8 @@ static void test_records(void)
     if (reply.status == 200 && reply.body != NULL) {
         sha256_buffer(reply.body, reply.body_length, digest);
         check("records: the bytes have the hash", strcmp(digest, offer.records.sha256) == 0);
-        check("records: the text has a number and no price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
-                                                                 strstr((const char *)reply.body, "price") == NULL);
+        check("records: the text has a number and a price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
+                                                                 strstr((const char *)reply.body, "price") != NULL);
     }
     reply_free(&reply);
     sha256_buffer(text, strlen(text), digest);
@@ -1517,7 +1517,7 @@ static void test_request(void)
     memcpy(text, "{\"x\":", 5);
     check("request: too deep", host_request_parse(text, 200, &request) != OFFER_ERR_NONE);
     check("request: the result is empty after an error", request.api == 0 && request.limits.file == 0);
-    check("request: kind of path", host_kind_of_path("a/b.PNG") == HOST_KIND_PNG && host_kind_of_path("a/b.sbl") == HOST_KIND_SBL &&
+    check("request: kind of path", host_kind_of_path("a/b.PNG") == HOST_KIND_PNG && host_kind_of_path("a/b.ogg") == HOST_KIND_OGG && host_kind_of_path("a/b.sbl") == HOST_KIND_SBL &&
                                        host_kind_of_path("a/b.txt") == 0 && host_kind_of_path("nodot") == 0);
 
     /* changed requests: no crash, and most are refused */
@@ -1720,10 +1720,33 @@ static int read_effect_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_camera_any(const uint8_t *p, size_t n, void *out) { return wire_camera_read(p, n, out); }
 static int read_world_any(const uint8_t *p, size_t n, void *out) { return wire_world_read(p, n, out); }
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
+static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
+static int read_shop_any(const uint8_t *p, size_t n, void *out) { return wire_shop_read(p, n, out); }
+static int read_mission_any(const uint8_t *p, size_t n, void *out) { return wire_mission_read(p, n, out); }
+static int read_entity_state_any(const uint8_t *p, size_t n, void *out) { return wire_entity_state_read(p, n, out); }
+static int read_team_any(const uint8_t *p, size_t n, void *out) { return wire_team_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
 static int read_appearance_any(const uint8_t *p, size_t n, void *out) { return wire_appearance_read(p, n, out); }
+
+/* The bytes between the fields have no value, so a test compares the fields. */
+static int same_team(const WireTeam *a, const WireTeam *b)
+{
+    return a->team == b->team && a->part == b->part && a->has_value == b->has_value && a->base[0] == b->base[0] && a->base[1] == b->base[1] && a->price == b->price;
+}
+
+static int same_mission(const WireMission *a, const WireMission *b)
+{
+    int i;
+
+    for (i = 0; i < a->objective_count; i++)
+        if (a->objectives[i].flags != b->objectives[i].flags || a->objectives[i].progress != b->objectives[i].progress || a->objectives[i].goal != b->objectives[i].goal)
+            return 0;
+    return a->slot == b->slot && a->mission == b->mission && a->role == b->role && a->flags == b->flags && a->partner == b->partner && a->item == b->item &&
+           a->reward == b->reward && a->money == b->money && a->end == b->end && a->objective_count == b->objective_count && strcmp(a->location, b->location) == 0 &&
+           strcmp(a->destination, b->destination) == 0 && strcmp(a->description, b->description) == 0;
+}
 
 static void test_scene_wire(void)
 {
@@ -1733,6 +1756,9 @@ static void test_scene_wire(void)
     WireCamera camera, camera_back;
     WireWorld world, world_back;
     WireMarker marker, marker_back;
+    WireStatus status = {3, 7, 120}, status_back;
+    WireStateKey status_key;
+    unsigned status_tenths = 0;
     size_t length;
     uint32_t nan_bits = 0x7fc00000u;
     float nan;
@@ -1949,6 +1975,148 @@ static void test_scene_wire(void)
     marker.place[1] = 0.0f;
     marker.kind = WIRE_MARKER_CLEAR;
     check("scene wire: marker clear with a time", wire_marker_write(data, sizeof data, &marker) == 0);
+    {
+        WireShop shop = {7, 2, 2, {{0, WIRE_SHOP_BLOCKED, 0, 60}, {15, 0, WIRE_SHOP_NO_STOCK, 0}}}, shop_back;
+
+        length = wire_shop_write(data, sizeof data, &shop);
+        check("scene wire: shop roundtrip", length == WIRE_SHOP_SIZE + 2 + 2 * WIRE_SHOP_ROW_SIZE && data[4] == WIRE_TYPE_SHOP &&
+                                                wire_shop_read(data, length, &shop_back) && memcmp(&shop, &shop_back, sizeof shop) == 0);
+        check("scene wire: the key of a shop is its part", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_SHOP &&
+                                                               status_key.entity == 0 && status_key.index == 2 && status_tenths == 0);
+        shop.rows[1].place = 0;
+        check("scene wire: shop with a row twice", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].place = 16;
+        check("scene wire: shop with a row outside the part", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].place = 1;
+        shop.rows[1].price = -1;
+        check("scene wire: shop with a negative price", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].price = 0;
+        shop.rows[1].flags = 8;
+        check("scene wire: shop with an unknown flag", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.count = 0;
+        shop.shop = 0;
+        check("scene wire: shop with no number", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.shop = 7;
+        length = wire_shop_write(data, sizeof data, &shop);
+        check("scene wire: shop with no change", length == WIRE_SHOP_SIZE && wire_shop_read(data, length, &shop_back) && shop_back.count == 0);
+        check_scene_sizes("shop", data, length, read_shop_any);
+    }
+    {
+        WireTeam team = {200, WIRE_TEAM_BASE, 1, {100.5f, -3.0f}, 0}, team_back;
+
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team roundtrip", length == WIRE_TEAM_SIZE + 2 + 8 && data[4] == WIRE_TYPE_TEAM && wire_team_read(data, length, &team_back) &&
+                                                same_team(&team, &team_back));
+        check("scene wire: the key of a team is the part and the team", wire_state_info(data, length, &status_key, &status_tenths) &&
+                                                                             status_key.type == WIRE_TYPE_TEAM && status_key.entity == WIRE_TEAM_BASE &&
+                                                                             status_key.index == 200 && status_tenths == 0);
+        data[7] = WIRE_TEAM_PRICE;
+        check("scene wire: team with the value of another part", !wire_team_read(data, length, &team_back));
+        team.base[0] = nan;
+        check("scene wire: team at a place that is not a number", wire_team_write(data, sizeof data, &team) == 0);
+        team.base[0] = 0.0f;
+        team.price = 5;
+        check("scene wire: team with two values", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){WIRE_TEAMS, WIRE_TEAM_BASE, 0, {0.0f, 0.0f}, 0};
+        check("scene wire: team over the teams", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){1, WIRE_TEAM_PARTS, 0, {0.0f, 0.0f}, 0};
+        check("scene wire: team with an unknown part", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, -1};
+        check("scene wire: team with a negative price", wire_team_write(data, sizeof data, &team) == 0);
+        team.price = 0x7fffffff;
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team with the largest price", wire_team_read(data, length, &team_back) && team_back.price == 0x7fffffff);
+        team = (WireTeam){9, WIRE_TEAM_PRICE, 0, {0.0f, 0.0f}, 0};
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team with no value", length == WIRE_TEAM_SIZE && wire_team_read(data, length, &team_back) && !team_back.has_value);
+        check_scene_sizes("team", data, length, read_team_any);
+    }
+    {
+        WireEntityState state = {WIRE_LOOK_OBJECT, 300, 0x80000001u, WIRE_ENTITY_STATE_BRAKE}, back;
+
+        length = wire_entity_state_write(data, sizeof data, &state);
+        check("scene wire: entity state roundtrip", length == WIRE_ENTITY_STATE_SIZE && data[4] == WIRE_TYPE_ENTITY_STATE && wire_entity_state_read(data, length, &back) &&
+                                                        back.entity == state.entity && back.index == 300 && back.own == state.own && back.game == state.game);
+        check("scene wire: the key of an entity state is the entity", wire_state_info(data, length, &status_key, &status_tenths) &&
+                                                                          status_key.entity == WIRE_LOOK_OBJECT && status_key.index == 300 && status_tenths == 0);
+        data[12] = 4;
+        check("scene wire: entity state with an unknown flag", !wire_entity_state_read(data, length, &back));
+        state.entity = WIRE_LOOK_HUMAN;
+        check("scene wire: a human has no entity state", wire_entity_state_write(data, sizeof data, &state) == 0);
+        state.entity = WIRE_LOOK_ITEM;
+        state.index = WIRE_LOOK_INDEX_MAX;
+        check("scene wire: entity state over the table", wire_entity_state_write(data, sizeof data, &state) == 0);
+        state.index = 0;
+        length = wire_entity_state_write(data, sizeof data, &state);
+        check_scene_sizes("entity state", data, length, read_entity_state_any);
+    }
+    {
+        static const WireMission full = {5, 7, 1, WIRE_MISSION_HAS_END | WIRE_MISSION_HAS_ITEM, 0, 17, 100, 0, 600, 2, {{1, 1, 1}, {0, 2, 3}}, "7th Street", "", "Go"};
+        WireMission mission = full, back;
+        int i;
+
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: mission roundtrip", length > WIRE_MISSION_SIZE && data[4] == WIRE_TYPE_MISSION && wire_mission_read(data, length, &back) &&
+                                                   same_mission(&mission, &back));
+        mission.objectives[1].flags = WIRE_OBJECTIVE_HIDDEN;
+        mission.objectives[1].progress = 0;
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: mission with a hidden objective", length > 0 && wire_mission_read(data, length, &back) && same_mission(&mission, &back));
+        mission = full;
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: the key of a mission is the slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_MISSION &&
+                                                                  status_key.index == 5 && status_tenths == 0);
+        check_scene_sizes("mission", data, length, read_mission_any);
+        data[5] = WIRE_MISSION_SLOTS;
+        check("scene wire: mission over the slots", !wire_mission_read(data, length, &back));
+        data[5] = 5;
+        data[6] = data[7] = 0xff;
+        check("scene wire: no mission with values", !wire_mission_read(data, length, &back));
+        mission.objectives[1].progress = 4;
+        check("scene wire: mission with too much progress", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        mission.partner = 1;
+        check("scene wire: mission with a partner and no flag", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        mission.objective_count = WIRE_MISSION_OBJECTIVES + 1;
+        check("scene wire: mission with too many objectives", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        memset(mission.description, 'a', sizeof mission.description);
+        check("scene wire: mission with a text that has no end", wire_mission_write(data, sizeof data, &mission) == 0);
+        memset(&mission, 0, sizeof mission);
+        mission.slot = 9;
+        mission.mission = WIRE_NO_MISSION;
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: a slot with no mission", length == WIRE_MISSION_SIZE && wire_mission_read(data, length, &back) && back.mission == WIRE_NO_MISSION);
+        /* All the texts at their most must fit in a packet. */
+        mission = full;
+        mission.objective_count = WIRE_MISSION_OBJECTIVES;
+        for (i = 0; i < WIRE_MISSION_OBJECTIVES; i++)
+            mission.objectives[i] = (WireMissionObjective){0, 0, 1};
+        memset(mission.location, 'a', sizeof mission.location - 1);
+        memset(mission.destination, 'a', sizeof mission.destination - 1);
+        memset(mission.description, 'a', sizeof mission.description - 1);
+        check("scene wire: the largest mission", wire_mission_write(data, sizeof data, &mission) > 0);
+    }
+    length = wire_status_write(data, sizeof data, &status);
+    check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
+                                              status_back.slot == 3 && status_back.status == 7 && status_back.seconds == 120);
+    check("scene wire: the key of a status is its slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_STATUS &&
+                                                             status_key.entity == 0 && status_key.index == 3 && status_tenths == 1200);
+    check_scene_sizes("status", data, length, read_status_any);
+    status.status = 0;
+    check("scene wire: status clear with a time", wire_status_write(data, sizeof data, &status) == 0);
+    status.seconds = 0;
+    check("scene wire: status clear", wire_status_write(data, sizeof data, &status) == WIRE_STATUS_SIZE);
+    status = (WireStatus){WIRE_STATUS_SLOTS - 1, 65535, WIRE_STATUS_SECONDS_MAX};
+    length = wire_status_write(data, sizeof data, &status);
+    check("scene wire: the largest status", wire_status_read(data, length, &status_back) && status_back.slot == 255 && status_back.status == 65535 &&
+                                                status_back.seconds == 365u * 24u * 60u * 60u);
+    check("scene wire: its key", wire_state_info(data, length, &status_key, &status_tenths) && status_key.index == 255 && status_tenths == 315360000u);
+    data[11] = 255;
+    check("scene wire: status with a time over the limit", !wire_status_read(data, length, &status_back));
+    status.seconds++;
+    check("scene wire: status with a time over the limit is not written", wire_status_write(data, sizeof data, &status) == 0);
     memset(&marker, 0, sizeof marker);
     marker.slot = 3;
     check("scene wire: marker clear", wire_marker_write(data, sizeof data, &marker) == WIRE_MARKER_SIZE);
@@ -2405,7 +2573,7 @@ static void test_state_ack(void)
         ap.index = (int)(100 + i);
         host_set_appearance(host, &a, &ap, 200000 + (uint64_t)i * 20, out);
     }
-    for (i = 0, length = 0; i < 400; i++) {
+    for (i = 0, length = 0; i < CONTENT_STATES_PER_CLIENT + 100; i++) {
         size_t n = host_poll_states(host, 215000, &to, again);
 
         if (n == 0)
@@ -2695,6 +2863,61 @@ static void test_game_packets(void)
         for (m = 1; m < WIRE_SCENE_PER_SECOND; m++)
             length = length && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) > 0;
         check("scene: a second gives exactly the rate", length != 0 && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == 0);
+        {
+            HostStatus status = {1, 4, 300};
+            WireStatus status_read;
+
+            length = host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a status", length == WIRE_STATUS_SIZE + TOKEN_ITEM && wire_status_read(out, length, &status_read) && status_read.status == 4 &&
+                                         status_read.seconds == 300);
+            status.slot = WIRE_STATUS_SLOTS;
+            check("scene: a status over the slots", host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
+        {
+            const WireShopRow row = {3, 0, 0, 60};
+            HostShop shop = {2, 1, 1, &row};
+            WireShop shop_read;
+
+            length = host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a shop", length > 0 && wire_shop_read(out, length, &shop_read) && shop_read.shop == 2 && shop_read.part == 1 &&
+                                       shop_read.count == 1 && shop_read.rows[0].place == 3 && shop_read.rows[0].stock == 0);
+            shop.part = WIRE_SHOP_PARTS;
+            check("scene: a shop over the parts", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            shop.part = 0;
+            shop.rows = NULL;
+            check("scene: a shop with no rows to read", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
+        {
+            HostMission mission = {3, 5, 0, 0, 0, 0, 250};
+            WireMission mission_read;
+            HostTeam team = {9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 120};
+            WireTeam team_read;
+            HostEntityState state = {WIRE_LOOK_ITEM, 20, 3, 0};
+            WireEntityState state_read;
+            WireItems state_items;
+
+            host_set_game_point(host, 4, 77);
+            length = host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: an entity state", length > 0 && wire_entity_state_read(out, length, &state_read) && state_read.index == 20 && state_read.own == 3);
+            check("scene: an entity state has the point of the game", wire_packet_items(out, length, &state_items) && state_items.has_point && state_items.point.event == 77);
+            state.game = 8;
+            check("scene: an entity state with an unknown flag", host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            state.game = 0;
+            state.index = -1;
+            check("scene: an entity state with no entity", host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out) == 0);
+
+            length = host_set_mission(host, &a, &mission, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a mission", length > 0 && wire_mission_read(out, length, &mission_read) && mission_read.mission == 5 && mission_read.reward == 250);
+            mission.slot = WIRE_MISSION_SLOTS;
+            check("scene: a mission over the slots", host_set_mission(host, &a, &mission, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            length = host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a team", length > 0 && wire_team_read(out, length, &team_read) && team_read.team == 9 && team_read.price == 120);
+            team.part = WIRE_TEAM_PARTS;
+            check("scene: a team over the parts", host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            team.part = WIRE_TEAM_PRICE;
+            team.team = WIRE_TEAMS;
+            check("scene: a team over the teams", host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
         effect.count = 1;
         length = 1;
         for (m = 0; m < WIRE_EFFECTS_PER_SECOND; m++)
@@ -2755,7 +2978,7 @@ static void test_variants(void)
     int i, found = 0;
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
                                               "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
     disk_part("mods/avatar/model/ds_0.csm");

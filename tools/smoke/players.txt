@@ -1,0 +1,20 @@
+# The player list of a round with more players than one page holds. The players of this scene have no human. Run:
+#   python -I tools/smoke_script.py tools/smoke/players.txt --game work/orig_game
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 100
+list_players 70
+hold h
+wait 10
+shot players
+hold h+pagedown
+wait 4
+hold h
+wait 10
+shot players_2
+hold none
+leave

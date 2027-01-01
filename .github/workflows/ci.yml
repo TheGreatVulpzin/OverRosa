@@ -63,6 +63,7 @@ jobs:
           python -I tools/test_model_split.py
           python -I tools/test_mesh_simplify.py
           python -I tools/test_dds_encode.py
+          python -I tools/test_map_records.py
       - name: Tests of the tools for the base, the gate and the packs
         run: |
           python -I tools/test_export_base_patches.py
@@ -135,6 +136,15 @@ jobs:
       - name: Effect records and catalog
         shell: cmd
         run: build\hook\test_effects.exe
+      - name: Sound records and the rules of the sounds
+        shell: cmd
+        run: build\hook\test_sounds.exe
+      - name: Decoder of the OGG files
+        shell: cmd
+        run: build\hook\test_ogg.exe
+      - name: Movement of the parts of the effects
+        shell: cmd
+        run: build\hook\test_effect_parts.exe
       - name: Body records and catalog
         shell: cmd
         run: build\hook\test_body.exe
@@ -165,9 +175,27 @@ jobs:
       - name: The mounts and the pieces of the items
         shell: cmd
         run: build\hook\test_item_mounts.exe
+      - name: The containers of the items
+        shell: cmd
+        run: build\hook\test_item_containers.exe
+      - name: The phone, the key and the money of the items
+        shell: cmd
+        run: build\hook\test_item_parts.exe
+      - name: The props and the doors of the mods
+        shell: cmd
+        run: build\hook\test_prop_mods.exe
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe
+      - name: The planets and the stars of the night
+        shell: cmd
+        run: build\hook\test_planets.exe
+      - name: The shops of the mods
+        shell: cmd
+        run: build\hook\test_shops.exe
+      - name: The locations, the spawn points and the placements
+        shell: cmd
+        run: build\hook\test_map_places.exe
       - name: Vehicle types of the mods in the game table
         shell: cmd
         run: build\hook\test_vehicle_mods.exe

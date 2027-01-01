@@ -20,8 +20,12 @@
 #include "collide.h"
 #include "events.h"
 #include "intersect.h"
+#include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "items.h"
+#include "logic.h"
+#include "props.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
 #include "vectors.h"
@@ -31,6 +35,7 @@
 #define NUM_POCKETS 5
 #define FIRST_POCKET 2
 #define RELOAD_TICKS 60
+#define MONEY_TICKS 6 /* a player can move many pieces one after the other */
 
 /* The buttons. */
 #define BTN_USE 0x01
@@ -107,7 +112,7 @@ static void reach(Human *hu, const Keys *k)
     }
     player = hu->player_id == -1 ? 0 : hu->player_id;
     team = sr_players[player].team;
-    if (sr_game.state == 2 && team >= 0 && team < 5 && pointinsidebase(&hu->pos.x, team, 4.0f)) {
+    if (sr_game.state == 2 && team_in_play(team) && pointinsidebase(&hu->pos.x, team, 4.0f)) {
         if (((uint32_t)g_blocklist.base_door_first | 0x80000000u) <= link &&
             link <= ((uint32_t)g_blocklist.base_door_last | 0x80000000u))
             sr_createevent_updatedoor(team, 0);
@@ -146,8 +151,7 @@ static void pick_up(Human *hu, int human, int hand)
     for (i = 0; i < MAX_ITEMS; i++) {
         const Item *it = &sr_items[i];
 
-        if (it->active != 0 && it->parent_human == -1 && it->parent_item == -1 &&
-            pointdistanceline(&head->pos, &to, &it->pos) < best) {
+        if (item_is_loose(it) && pointdistanceline(&head->pos, &to, &it->pos) < best) {
             found = i;
             best = pointdistanceline(&head->pos, &to, &it->pos);
         }
@@ -159,20 +163,23 @@ static void pick_up(Human *hu, int human, int hand)
         grip_loose_door(hu, hand, &sr_items[found]);
 }
 
-/* The mount that the load key empties: the magazine, or else the piece that went on last. -1: nothing comes off. */
-static int mount_to_empty(const Item *gun)
+/* The load key takes the magazine, or else the last item in the container, or else the last piece on a mount. Return 0 when nothing comes off. */
+static int take_last(int item, int human, int hand)
 {
+    const Item *it = &sr_items[item];
     int i;
 
-    if (item_magazine(gun) != -1 && !item_mount_locked(gun->type, MAGAZINE_MOUNT))
-        return MAGAZINE_MOUNT;
-    for (i = gun->num_children - 1; i >= 0; i--) {
-        const int mount = sr_items[gun->children[i]].parent_slot;
+    if (item_magazine(it) != -1 && item_detach(item, MAGAZINE_MOUNT, human, hand))
+        return 1;
+    if (item_contents_last(item) != -1 && item_retrieve(item_contents_last(item), human, hand))
+        return 1;
+    for (i = it->num_children - 1; i >= 0; i--) {
+        const int slot = sr_items[it->children[i]].parent_slot;
 
-        if (mount != MAGAZINE_MOUNT && !item_mount_locked(gun->type, mount))
-            return mount;
+        if (slot != MAGAZINE_MOUNT && item_detach(item, slot, human, hand))
+            return 1;
     }
-    return -1;
+    return 0;
 }
 
 /* A magazine or a piece goes from the gun in the other hand to the empty hand. */
@@ -185,10 +192,8 @@ static void unload(Human *hu, int human, int hand)
     if (!(o->count > 0))
         return;
     gun = &sr_items[o->items[0]];
-    if (item_mount_count(gun->type) > 1) {
-        const int mount = mount_to_empty(gun);
-
-        if (mount != -1 && item_detach(o->items[0], mount, human, hand))
+    if (item_mount_count(gun->type) > 1 || item_is_container(gun->type)) {
+        if (take_last(o->items[0], human, hand))
             hu->reload_timer = RELOAD_TICKS;
         return;
     }
@@ -200,6 +205,53 @@ static void unload(Human *hu, int human, int hand)
         if (sr_itemtypes[sr_items[o->items[0]].type].is_gun != 0)
             createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 0.875f);
     }
+}
+
+/* The storage of the open chest that the human looks at, or -1. */
+static int chest_in_view(const Human *hu)
+{
+    const int object = prop_looked_at(hu);
+
+    return object != -1 && prop_storage_is_reachable(object) ? prop_storage(object) : -1;
+}
+
+/* The load key at an open chest. The item of the hand goes in. For an empty hand the client says which item comes out (human_take_stored).
+ * Return 0 when the key does its usual work. */
+static int load_chest(Human *hu, int human, int hand, const Keys *k)
+{
+    const InventorySlot *s = &hu->inventory[hand];
+    const int chest = key_edge(k, BTN_LOAD) && hu->reload_timer == 0 ? chest_in_view(hu) : -1;
+
+    if (chest == -1)
+        return 0;
+    if (s->count == 0)
+        return item_contents_last(chest) != -1;
+    prop_set_user(item_storage_object(&sr_items[chest]), human);
+    if (item_store(chest, s->items[0]))
+        hu->reload_timer = RELOAD_TICKS;
+    return 1;
+}
+
+void human_take_stored(int human, int container, int item)
+{
+    Human *hu = &sr_humans[human];
+    const int chest = item_storage_object(&sr_items[container]);
+    int hand = hu->inventory[0].count > 0 && hu->inventory[0].items[0] == container ? 1 : 0;
+
+    if (chest != -1) {
+        if (chest_in_view(hu) != container)
+            return;
+        hand = (hu->input_buttons & BTN_HAND) != 0;
+        if (hu->inventory[hand].count > 0)
+            hand ^= 1;
+        prop_set_user(chest, human);
+    }
+
+    if ((unsigned)item >= SR_ITEM_CAPACITY || hu->reload_timer > 0 || hu->inventory[hand].count > 0 || sr_items[item].active == 0 ||
+        sr_items[item].parent_item != container)
+        return;
+    if (item_retrieve(item, human, hand))
+        hu->reload_timer = RELOAD_TICKS;
 }
 
 /* The hand is empty. */
@@ -259,7 +311,10 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         it->flags |= 2;
     if ((k->now & BTN_DROP) && (uint32_t)s->items[0] < MAX_ITEMS)
         drop_item(s->items[0]);
-    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->inventory[other].count > 0) {
+    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->reload_timer == 0 && item_money_move(human, hand))
+        hu->reload_timer = MONEY_TICKS;
+    /* The press that takes a chosen item out of a container must not put the container into that item. */
+    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->inventory[other].count > 0 && !(hu->reload_timer > 0 && item_is_container(it->type))) {
         uint32_t held = s->items[0];
         uint32_t target = hu->inventory[other].items[0];
 
@@ -267,6 +322,8 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         if (item_mount_free((int)target, (int)held) > MAGAZINE_MOUNT) {
             if (item_attach((int)target, (int)held, -1))
                 hu->reload_timer = RELOAD_TICKS;
+        } else if (item_mount_free((int)target, (int)held) == -1 && item_store((int)target, (int)held)) {
+            hu->reload_timer = RELOAD_TICKS;
         } else if (!gun_load((int)target) && linkitem(target, held, -1, 0) != 0) {
             GunValues gun;
 
@@ -316,7 +373,7 @@ void human_itemsimulation(int human)
 {
     Human *hu = &sr_humans[human];
     Keys keys;
-    int hand, slot, j, released;
+    int hand, slot, j, released, loads = 0;
 
     if (hu->reload_timer > 0)
         hu->reload_timer--;
@@ -328,10 +385,17 @@ void human_itemsimulation(int human)
         released = 0;
     if (hu->inventory[hand].count == 0)
         reach(hu, &keys);
+    /* With an item in each hand the key loads a gun first. */
+    if (hu->inventory[hand ^ 1].count < 1 || hu->inventory[hand].count < 1)
+        loads = load_chest(hu, human, hand, &keys);
+    if (loads)
+        keys.now &= ~BTN_LOAD;
     if (hu->inventory[hand].count < 1)
         empty_hand(hu, human, hand, &keys, released);
     else
         full_hand(hu, human, hand, &keys);
+    if (!loads && hu->inventory[hand].count > 0 && hu->inventory[hand ^ 1].count > 0)
+        load_chest(hu, human, hand, &keys);
     if (key_edge(&keys, BTN_SWAP))
         swap_hands(hu, human);
     for (slot = 0; slot < NUM_SLOTS; slot++) {

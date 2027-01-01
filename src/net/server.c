@@ -16,6 +16,8 @@
 #include "events.h"
 #include "gun_rules.h"
 #include "humans.h"
+#include "item_containers.h"
+#include "item_parts.h"
 #include "items.h"
 #include "objects.h"
 #include "packet.h"
@@ -26,6 +28,7 @@
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
+#include "logic.h"
 
 #define VOICE_SLOTS 8
 #define IDLE_LIMIT 0x4b0 /* ticks without a packet before a connection drops */
@@ -171,7 +174,7 @@ void calculateplayervoice(int conn, int player)
         const Item *it = &sr_items[i];
         int linked, ph, k, found = 0;
         float d;
-        if (!it->active || it->type != 0x17)
+        if (!it->active || !item_is_phone(it->type))
             continue;
         linked = it->linked_item;
         ph = it->parent_human;
@@ -681,7 +684,7 @@ static void write_shop(int building)
 }
 
 /* The inventory that the client shows: 7 slots, each with a count and the item numbers. A peer of the original game does not know
- * the rounds of a gun with "gun.show_ammo", so it gets the value of the game. */
+ * the rounds of a gun with "gun.show_ammo", so it gets the value of the game, and nothing about a container of a mod. */
 static void write_hud_inventory(const Player *pl)
 {
     int s, j;
@@ -694,6 +697,8 @@ static void write_hud_inventory(const Player *pl)
 
             if (!sr_wide_items && s < 2 && sr_itemtypes[type].is_gun)
                 value = (uint32_t)(type | gun_hud_plain(type, slot[j] >> 8) << 8);
+            else if (!sr_wide_items && item_is_container(type))
+                value = (uint32_t)type;
             pbitwrite(&value, 16);
         }
     }
@@ -736,9 +741,9 @@ static void send_state(Connection *c, int conn)
     }
     pbitwrite((const uint32_t *)&sr_game.timer, 16);
     pbitwrite((const uint32_t *)&sr_game_world.clock, 30);
-    pbitwrite((const uint32_t *)&sr_game.team0_members, 6);
-    pbitwrite((const uint32_t *)&sr_game.team1_members, 6);
-    pbitwrite((const uint32_t *)&sr_game.team2_members, 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 0), 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 1), 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 2), 6);
     pbitwrite((const uint32_t *)&p, 8);
     pbitwrite((const uint32_t *)&pl->human_id, 10);
     if (p != -1 && pl->human_id != -1) {

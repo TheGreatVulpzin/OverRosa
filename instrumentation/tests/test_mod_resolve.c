@@ -182,9 +182,9 @@ static void test_parent(void)
     check("the sale and the title stay with the parent", is("demo", "child", "price", NULL) && is("demo", "child", "shop", NULL) &&
                                                              is("demo", "child", "title", NULL) && is("demo", "child", "parent", NULL));
 
-    run_one("[shape]\ntype=item\ntemplate=yes\nsize=1, 2, 3\n[a]\ntype=item\nparent=shape\nmass=1\n");
+    run_one("[shape]\ntype=item\ntemplate=true\nsize=1, 2, 3\n[a]\ntype=item\nparent=shape\nmass=1\n");
     check("a template is no thing, and it may miss a key", clean() && resolved->count == 1 && is("demo", "a", "size", "1, 2, 3"));
-    run_one("[shape]\ntype=item\ntemplate=yes\nsize=1, 2, 3\ntexture=wood\nammo=4\n[a]\ntype=item\nparent=shape\nmass=1\nsize*=2\nammo+=3\ntexture=none\n");
+    run_one("[shape]\ntype=item\ntemplate=true\nsize=1, 2, 3\ntexture=wood\nammo=4\n[a]\ntype=item\nparent=shape\nmass=1\nsize*=2\nammo+=3\ntexture=none\n");
     check("a child changes a number of its parent", clean() && is("demo", "a", "size", "2, 4, 6") && is("demo", "a", "ammo", "7"));
     check("none takes a value away", is("demo", "a", "texture", NULL));
 
@@ -201,14 +201,14 @@ static void test_parent(void)
     check("parent=none", has(&resolved->issues, "[d] parent: invalid value \"none\""));
     check("a bad parent takes the child with one message", resolved->issues.count == 4 && resolved->count == 1);
 
-    run_one("[car]\ntype=vehicle\ntemplate=yes\nparent=overrosa:beamer\nmass=900\n[fast]\ntype=vehicle\nparent=car\ndrive.power=2\n");
+    run_one("[car]\ntype=vehicle\ntemplate=true\nparent=overrosa:beamer\nmass=900\n[fast]\ntype=vehicle\nparent=car\ndrive.power=2\n");
     check("a vehicle keeps the vehicle of the game", clean() && is("demo", "fast", "parent", "overrosa:beamer") && is("demo", "fast", "mass", "900"));
 }
 
 /* The operator of attachment.gun.<key> is for the gun that holds the piece, so the resolver keeps it. */
 static void test_attachment(void)
 {
-    run_one("[heavy]\ntype=item\ntemplate=yes\nsize=1, 1, 1\nattachment.gun.recoil*=0.5\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\n"
+    run_one("[heavy]\ntype=item\ntemplate=true\nsize=1, 1, 1\nattachment.gun.recoil*=0.5\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\n"
             "attachment.gun.recoil+=2\nattachment.gun.zoom=8\n");
     check("a piece keeps its operators", clean() && is("demo", "piece", "attachment.gun.recoil*", "0.5") && is("demo", "piece", "attachment.gun.recoil+", "2") &&
                                              is("demo", "piece", "attachment.gun.zoom", "8"));
@@ -216,7 +216,7 @@ static void test_attachment(void)
     check("a key that the gun does not have", resolved->issues.count == 3 && has(&resolved->issues, "unknown key \"attachment.gun.recol*\", did you mean"));
     check("an operator on a word", has(&resolved->issues, "attachment.gun.fire_mode: *= requires a number"));
     check("a key that a piece cannot change", has(&resolved->issues, "attachment.gun.ammo_source: this key cannot be changed here"));
-    run_one("[heavy]\ntype=item\ntemplate=yes\nsize=1, 1, 1\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\nattachment.gun.zoom=none\n");
+    run_one("[heavy]\ntype=item\ntemplate=true\nsize=1, 1, 1\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\nattachment.gun.zoom=none\n");
     check("none takes a change away", clean() && is("demo", "piece", "attachment.gun.zoom", NULL));
 }
 
@@ -238,7 +238,7 @@ static void test_patch(void)
 {
     clear();
     add("id=a\nversion=1.0\n", "[gun]\n" THING "price=100\nammo=10\ntexture=wood\ngun.bullet=overrosa:ak47_bullet\ngun.fire_delay=100ms\n[old]\n" THING);
-    add("id=b\nversion=1.0\n", "[cheap]\ntype=patch\npatch=a:gun\nprice+=10\ngun.fire_delay*=2\ntexture=steel\n[no_old]\ntype=patch\npatch=a:old\nremove=yes\n");
+    add("id=b\nversion=1.0\n", "[cheap]\ntype=patch\npatch=a:gun\nprice+=10\ngun.fire_delay*=2\ntexture=steel\n[no_old]\ntype=patch\npatch=a:old\nremove=true\n");
     add("id=c\nversion=1.0\n", "[half]\ntype=patch\npatch=a:gun\nprice*=0.5\nammo-=4\ntexture=gold\n");
     run();
     check("every *= comes before every +=", is("a", "gun", "price", "60"));
@@ -268,8 +268,8 @@ static void test_patch(void)
 
     run_one("[gun]\n" THING "[gun]\ntype=effect\nsound=x\n[p]\ntype=patch\npatch=gun\n");
     check("a name of two types", resolved->count == 2 && has(&resolved->issues, "[p] patch: \"gun\" is the name of more than one type"));
-    run_one("[puff]\ntype=effect\ntexture=puff\nsize=1\n[p]\ntype=patch\npatch=puff\nmodel=rock\n");
-    check("the rules between keys hold after a patch", resolved->count == 0 && has(&resolved->issues, "[puff] size: cannot be used with model"));
+    run_one("[puff]\ntype=effect\ntexture=puff\nframes=4, 4\n[p]\ntype=patch\npatch=puff\nmodel=rock\n");
+    check("the rules between keys hold after a patch", resolved->count == 0 && has(&resolved->issues, "[puff] frames: cannot be used with model"));
 }
 
 static void test_game(void)
@@ -286,7 +286,7 @@ static void test_game(void)
     check("a patch of the game", clean() && is("overrosa", "ak47", "price", "250") && is("overrosa", "ak47", "fire_effect", "a:bang"));
     check("only a thing that changed is there, and it is first", resolved->count == 2 && strcmp(resolved->records[0].name, "ak47") == 0 && resolved->records[0].source == -1);
     clear();
-    add("id=a\nversion=1.0\n", "[no]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n[wrong]\ntype=patch\npatch=overrosa:m16\ntemplate=yes\n");
+    add("id=a\nversion=1.0\n", "[no]\ntype=patch\npatch=overrosa:ak47\nremove=true\n[wrong]\ntype=patch\npatch=overrosa:m16\ntemplate=true\n");
     run_with(game);
     check("a thing of the game cannot go away", resolved->count == 0 && has(&resolved->issues, "[no] remove: a thing of the game cannot be removed"));
     clear();
@@ -305,7 +305,7 @@ static void test_game(void)
 static void test_groups(void)
 {
     clear();
-    add("id=a\nversion=1.0\n", "[ak]\n" THING "tags=rifle, big\n[sk]\ntype=item\nparent=ak\ntags-=big\n[pistol]\n" THING "[shape]\n" THING "template=yes\ntags=rifle\n"
+    add("id=a\nversion=1.0\n", "[ak]\n" THING "tags=rifle, big\n[sk]\ntype=item\nparent=ak\ntags-=big\n[pistol]\n" THING "[shape]\n" THING "template=true\ntags=rifle\n"
                                "[mag]\n" THING "fits_in=#rifle, pistol\n");
     add("id=b\nversion=1.0\n", "[mag2]\n" THING "fits_in=#a:rifle\n[late]\n" THING "tags=a:rifle\n[big]\ntype=patch\npatch=#a:big\nammo=9\n"
                                "[own]\ntype=tag\nmembers=a:pistol, late, overrosa:uzi\n[mag3]\n" THING "fits_in=#own\n");
@@ -329,20 +329,33 @@ static void test_groups(void)
     check("a patch of a group cannot change the groups", has(&resolved->issues, "[q] tags: requires a patch of one thing"));
     check("a member that is not there", has(&resolved->issues, "[t] members: thing \"b\" not found") && has(&resolved->issues, "[u] missing key \"members\""));
     check("a patch adds a tag", is("demo", "v", "fits_in", "a"));
+
+    clear();
+    add("id=demo\nversion=1.0\n", "[k]\n" THING "key.unlocks=owned, #gate\n[box]\n" THING "container.slots=1\ntags=gate\n[p]\ntype=patch\npatch=overrosa:town\ntags=gate\n"
+            "[mine]\ntype=item\nparent=overrosa:key\nkey.unlocks+=box\n[bad]\n" THING "key.unlocks=a b\n");
+    run_with("[key]\n" THING "key.unlocks=owned\n[town]\ntype=vehicle\nparent=overrosa:town\nmass=1000\n");
+    check("a group in a list of items and vehicles", is("demo", "k", "key.unlocks", "owned,overrosa:town,box"));
+    check("a word of a list is no name of a mod", is("demo", "mine", "key.unlocks", "owned,box"));
+    check("the message names the word", has(&resolved->issues, "[bad] key.unlocks: invalid value \"a b\", expected 1 to 16 entity names or owned with commas between them, or none"));
+
+    run_one("[a]\n" THING "phone.number=12\n[b]\n" THING "money.max_stack_size=2\n[c]\n" THING "money.value=2\nammo=3\n[d]\n" THING "phone.number=1000\n");
+    check("a number of three digits", has(&resolved->issues, "[a] phone.number: invalid value \"12\", expected 0 or a number from 1000 to 9999"));
+    check("a stack with no value", has(&resolved->issues, "[b] money.max_stack_size: requires money.value"));
+    check("a count that is used twice", has(&resolved->issues, "[c] ammo: cannot be used with money.value") && is("demo", "d", "phone.number", "1000"));
 }
 
 static void test_conditions(void)
 {
-    static const char ini[] = "id=demo\nversion=1.0\n[option.price]\ntitle=Price\nkind=int\ndefault=700\nmin=0\nmax=1000\n[option.sell]\ntitle=Sell\nkind=bool\ndefault=yes\n"
-                              "[option.mode]\ntitle=Mode\nkind=choice\nchoices=easy,hard\ndefault=hard\n[option.loud]\ntitle=Loud\nkind=bool\ndefault=no\nside=player\n";
+    static const char ini[] = "id=demo\nversion=1.0\n[option.price]\ntitle=Price\nkind=int\ndefault=700\nmin=0\nmax=1000\n[option.sell]\ntitle=Sell\nkind=bool\ndefault=true\n"
+                              "[option.mode]\ntitle=Mode\nkind=choice\nchoices=easy,hard\ndefault=hard\n[option.loud]\ntitle=Loud\nkind=bool\ndefault=false\nside=player\n";
 
     clear();
-    add(ini, "[a]\n" THING "price=$price\n[b]\n" THING "if_option=sell\n[c]\n" THING "if_option=!sell\n[d]\n" THING "if_option=price>=700, mode=hard\n"
-             "[e]\n" THING "if_option=price<700|mode=easy\n[f]\n" THING "if_mod=other\nprice=wrong\n[g]\n" THING "if_not_mod=other\n[h]\n" THING "title=$5 box\n");
+    add(ini, "[a]\n" THING "price=$price\n[b]\n" THING "if=option.sell\n[c]\n" THING "if=!option.sell\n[d]\n" THING "if=option.price>=700, option.mode=hard\n"
+             "[e]\n" THING "if=option.price<700|option.mode=easy\n[f]\n" THING "if=mod.other\nprice=wrong\n[g]\n" THING "if=!mod.other, option.sell\n[h]\n" THING "title=$5 box\n[i]\n" THING "if=mod.other|mod.demo\n");
     run();
     check("the value of an option", clean() && is("demo", "a", "price", "700"));
-    check("if_option", exists("demo", "b") && !exists("demo", "c") && exists("demo", "d") && !exists("demo", "e"));
-    check("if_mod, with no message about a section that does not count", !exists("demo", "f") && exists("demo", "g"));
+    check("if with an option", exists("demo", "b") && !exists("demo", "c") && exists("demo", "d") && !exists("demo", "e"));
+    check("if with a mod, with no message about a section that does not count", !exists("demo", "f") && exists("demo", "g") && exists("demo", "i"));
     check("a dollar sign in a text", is("demo", "h", "title", "$5 box"));
     {
         char why[MESSAGE_SIZE];
@@ -354,11 +367,24 @@ static void test_conditions(void)
         check("a value past the limit", !mod_option_set(price, "default", "5000", why, sizeof why) && strstr(why, "from 0 to 1000") != NULL && strcmp(price->value, "50") == 0);
     }
     clear();
-    add(ini, "[a]\n" THING "price=$pric\n[b]\n" THING "ammo=$loud\n[c]\n" THING "if_option=sel\n[d]\n" THING "if_option=price\n[e]\n" THING "if_option=mode>3\n");
+    add(ini, "[a]\n" THING "price=$pric\n[b]\n" THING "ammo=$loud\n[c]\n" THING "if=option.sel\n[d]\n" THING "if=option.price\n[e]\n" THING "if=option.mode>3\n[f]\n"
+              THING "if=sell\n[g]\n" THING "if=!option.price=3\n[h]\n" THING "if=\n");
     run();
-    check("an option that is not there", has(&resolved->issues, "[a] price: option \"pric\" not found, did you mean \"price\"?") && has(&resolved->issues, "[c] if_option: option \"sel\" not found"));
+    check("an option that is not there", has(&resolved->issues, "[a] price: option \"pric\" not found, did you mean \"price\"?") && has(&resolved->issues, "[c] if: option \"sel\" not found"));
     check("an option of the player does not change the game", has(&resolved->issues, "[b] ammo: option \"loud\" has side=player"));
-    check("a comparison with no sense", has(&resolved->issues, "[d] if_option: invalid value") && has(&resolved->issues, "[e] if_option: invalid value"));
+    check("a comparison with no sense", has(&resolved->issues, "[d] if: invalid value") && has(&resolved->issues, "[e] if: invalid value"));
+    check("a condition with no kind", has(&resolved->issues, "[f] if: invalid value \"sell\", expected option.<name>") && has(&resolved->issues, "[g] if: invalid value"));
+}
+
+/* The name of a status in a condition is one of the mod that wrote the condition. */
+static void test_condition_names(void)
+{
+    clear();
+    add("id=a\nversion=1.0\n", "[cure]\ntype=action\naction=heal\namount=1\n[mine]\ntype=action\naction=heal\namount=1\ncondition=status.burn\n");
+    add("id=b\nversion=1.0\n", "[p]\ntype=patch\npatch=a:cure\ncondition=bleeding|! target.Status.burn, status.a:wet, health<50\n");
+    run();
+    check("a condition from another mod names its own status", clean() && is("a", "cure", "condition", "bleeding|! target.Status.b:burn, status.a:wet, health<50"));
+    check("a condition of the same mod keeps its text", is("a", "mine", "condition", "status.burn"));
 }
 
 /* ---- mod.ini ---- */
@@ -397,12 +423,18 @@ static void test_order(void)
     static const char *const circle[] = {"id=a\nversion=1\nrequires=b\n", "id=b\nversion=1\nrequires=a\n", "id=c\nversion=1\nafter=d\n", "id=d\nversion=1\nafter=c\n"};
     static const char *const fight[] = {"id=a\nversion=1\nconflicts=c\n", "id=b\nversion=1\nrequires=c\n", "id=c\nversion=1\n"};
 
+    static const char *const libraries[] = {"id=a\nversion=1\nlibrary=true\n", "id=b\nversion=1\nlibrary=true\nrequires=c\n", "id=c\nversion=1\nlibrary=true\n",
+                                            "id=d\nversion=1\nrequires=b\n", "id=e\nversion=1\noptional=f\n", "id=f\nversion=1\nlibrary=true\n"};
+    static const char *const alone[] = {"id=a\nversion=1\nlibrary=true\n", "id=b\nversion=1\nlibrary=true\nrequires=a\n", "id=c\nversion=1\nrequires=b 2\n"};
+
     check("no need, no change", strcmp(order_of(plain, 3), "0 1 2") == 0);
     check("a mod comes after what it names", strcmp(order_of(needs, 4), "3 2 0 1") == 0);
     check("a missing need takes the next mod with it", strcmp(order_of(missing, 4), "2") == 0);
     check("the reasons", strcmp(told[1], "requires: mod \"c\" has version 1.9, expected 2 or later") == 0 && strcmp(told[0], "requires: mod \"b\" not found") == 0 &&
                              strstr(told[3], "optional: mod \"c\" has version") != NULL);
     check("a circle of requires stays out, one of after does not", strcmp(order_of(circle, 4), "2 3") == 0 && strstr(told[0], "circular") != NULL);
+    check("a library loads when a mod needs it, also through another library", strcmp(order_of(libraries, 6), "2 1 3 5 4") == 0 && told[0][0] == 0);
+    check("a library that no mod of the order needs stays out", strcmp(order_of(alone, 3), "") == 0 && told[0][0] == 0 && told[2][0] != 0);
     check("the later mod of a conflict stays out", strcmp(order_of(fight, 3), "0") == 0 && strstr(told[2], "conflicts: cannot be used with mod \"a\"") != NULL);
 }
 
@@ -424,21 +456,75 @@ static void test_package(void)
                                                         strcmp(p.requires.items[0].id, "base.pack") == 0 && strcmp(p.requires.items[0].version, "1.2.0") == 0 &&
                                                         strcmp(p.requires.items[1].id, "lib.sounds") == 0 && p.requires.items[1].version[0] == 0);
     check("an id that the Workshop refuses gives a note", mod_package_read(odd, strlen(odd), &p) && strstr(p.note, "for the Workshop") != NULL);
-    check("unsafe_limits is yes or no", mod_package_read("id=a\nversion=1\nunsafe_limits=yes\n", 33, &p) && p.unsafe_limits == 1 && p.note[0] == 0 &&
+    check("unsafe_limits is true or false", mod_package_read("id=a\nversion=1\nunsafe_limits=true\n", 33, &p) && p.unsafe_limits == 1 && p.note[0] == 0 &&
                                             mod_package_read("id=a\nversion=1\n", 15, &p) && p.unsafe_limits == 0 &&
-                                            strstr(wrong_of("id=a\nunsafe_limits=2\n"), "unsafe_limits: invalid value \"2\", expected yes or no") != NULL);
+                                            strstr(wrong_of("id=a\nunsafe_limits=2\n"), "unsafe_limits: invalid value \"2\", expected true or false") != NULL);
+    check("library is true or false", mod_package_read("id=a\nversion=1\nlibrary=true\n", 27, &p) && p.library == 1 && p.note[0] == 0 &&
+                                      strstr(wrong_of("id=a\nlibrary=1\n"), "library: invalid value \"1\", expected true or false") != NULL);
     check("an unknown key gives a note", mod_package_read(typo, strlen(typo), &p) && strstr(p.note, "unknown key \"conflict\", did you mean \"conflicts\"?") != NULL);
     check("wrong needs", wrong_of("id=a\nrequires=b>=1\n")[0] != 0 && wrong_of("id=a\nrequires=b 1.x\n")[0] != 0 && wrong_of("id=a\nrequires=b,\n")[0] != 0 &&
                              wrong_of("id=a\nrequires=b,b\n")[0] != 0 && wrong_of("id=a\nconflicts=b 1\n")[0] != 0 && wrong_of("id=a\nrequires=b,c,d,e,f,g,h,i,j\n")[0] != 0);
     check("a mod that names itself", strstr(wrong_of("id=a\nafter=a\n"), "cannot name itself") != NULL);
     check("a key that is there twice", strstr(wrong_of("id=a\nid=b\n"), "duplicate key \"id\"") != NULL);
-    check("two options can have the same keys", wrong_of("[option.a]\ntitle=A\nkind=bool\ndefault=no\n[option.b]\ntitle=B\nkind=text\ndefault=\n")[0] == 0);
+    check("two options can have the same keys", wrong_of("[option.a]\ntitle=A\nkind=bool\ndefault=false\n[option.b]\ntitle=B\nkind=text\ndefault=\n")[0] == 0);
     check("an option with a missing key", strcmp(wrong_of("[option.a]\ntitle=A\nkind=int\n"), ":1: [option.a] missing key \"default\"") == 0);
     check("an option with a wrong default", strstr(wrong_of("[option.a]\ntitle=A\ndefault=9\nkind=int\nmax=5\n"), "[option.a] default: invalid value \"9\"") != NULL);
     check("limits of a text", strstr(wrong_of("[option.a]\ntitle=A\ndefault=x\nkind=text\nmax=5\n"), "max: requires kind=int") != NULL);
     check("choices", wrong_of("[option.a]\ntitle=A\ndefault=x\nkind=choice\nchoices=x\n")[0] != 0 && wrong_of("[option.a]\ntitle=A\ndefault=z\nkind=choice\nchoices=x,y\n")[0] != 0);
     check("a section of another kind", strstr(wrong_of("[setting.a]\nlabel=A\n"), "invalid section name \"setting.a\"") != NULL);
     check("the name of an option", wrong_of("[option.A]\n")[0] != 0 && wrong_of("[option.1a]\n")[0] != 0);
+}
+
+/* ---- the text in a map file ---- */
+
+static int has_any(const ModTexts *texts)
+{
+    int i;
+
+    for (i = 0; i < texts->count; i++)
+        printf("    %s\n", texts->items[i]);
+    return texts->count > 0;
+}
+
+/* Let the file of a mod be a map file. */
+static void add_map_file(const char *path, const char *records)
+{
+    add(count == 0 ? "id=demo\nversion=1.0\n" : "id=other\nversion=1.0\n", "");
+    snprintf(sources[count - 1].file, sizeof sources[0].file, "C:/game/mods/demo/%s", path);
+    sources[count - 1].text = records;
+    sources[count - 1].length = strlen(records);
+}
+
+static void test_map_file(void)
+{
+    clear();
+    add_map_file("data/building/Bar1.sbb", "[lamp]\ntype=light\nposition=1, 2, 3\n[blue]\ntype=light\nparent=lamp\ncolor=0, 0, 1\n[far]\ntype=light\nlocation=demo:market\n"
+                                           "[counter]\ntype=location\nposition=4, 0, 4\nradius=2\n[food]\ntype=shop\nlocation=counter\n"
+                                           "[beer]\ntype=placement\nentity=keg\nlocation=counter\n[keg]\ntype=item\nmass=1\nsize=1, 1, 1\n"
+                                           "[patch_lamp]\ntype=patch\npatch=lamp\nrange=9\n");
+    run();
+    check("the names have the file before them", is("demo", "bar1.lamp", "position", "1, 2, 3") && is("demo", "bar1.keg", "mass", "1"));
+    check("a thing of a building stands in it", is("demo", "bar1.lamp", "location", "building/Bar1") && is("demo", "bar1.counter", "location", "building/Bar1"));
+    check("a thing with a place of its own", is("demo", "bar1.far", "location", "demo:market"));
+    check("a name leads first to the same file", is("demo", "bar1.food", "location", "Bar1.counter") && is("demo", "bar1.beer", "entity", "Bar1.keg"));
+    check("the parent and the patch of the same file", is("demo", "bar1.blue", "range", "9") && is("demo", "bar1.blue", "color", "0, 0, 1") && !has_any(&resolved->issues));
+
+    clear();
+    add_map_file("data/block/lamp.sbl", "[bulb]\ntype=light\nposition=1, 2, 3\n[a b]\ntype=light\n");
+    run();
+    check("a thing of a block stands in it", resolved->count == 1 && is("demo", "lamp.bulb", "location", "block/lamp"));
+    check("a message names the map file", has(&resolved->issues, "demo: data/block/lamp.sbl:4: "));
+
+    clear();
+    add_map_file("data/city.sbc", "[lamp]\ntype=light\nposition=1, 2, 3\n[ball]\ntype=placement\nentity=soap\nposition=1, 2\n");
+    run();
+    check("the city has no file name before the names and no place", is("demo", "lamp", "position", "1, 2, 3") && is("demo", "lamp", "location", NULL) && is("demo", "ball", "entity", "soap"));
+
+    clear();
+    add_map_file("data/building/my bar.sbb", "[lamp]\ntype=light\nposition=1, 2, 3\n");
+    run();
+    check("a file whose name is no name of a mod", resolved->count == 0 && resolved->issues.count == 1);
+    memset(sources, 0, sizeof sources);
 }
 
 int main(void)
@@ -451,7 +537,9 @@ int main(void)
     test_game();
     test_groups();
     test_conditions();
+    test_condition_names();
     test_order();
+    test_map_file();
     test_package();
     mod_resolved_free(resolved);
     printf("%d checks, %d failed\n", checks, failures);

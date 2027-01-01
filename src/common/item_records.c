@@ -21,11 +21,13 @@ static const ModKey own[] = {
     {"hold_type", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(hold_type), .words = hold_words, .standard = "rifle",
      .help = "How the hands hold a gun: two hands or one hand"},
     {"ammo", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(ammo), .min = 0, .max = 1000, .help = "The rounds of a magazine, the rounds in a new gun with gun.ammo_source=internal, or the uses of the thing"},
-    {"keep_when_empty", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_when_empty), .standard = "no", .flags = MOD_KEY_SERVER,
-     .help = "An item with no use left stays, and an action with consume=yes fails. With no the item goes away"},
+    {"keep_when_empty", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(keep_when_empty), .standard = "false", .flags = MOD_KEY_SERVER,
+     .help = "An item with no use left stays, and an action with consume=true fails. With false the item goes away"},
     {"fits_in", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(fits_in), .max = ITEM_FITS_MAX, .target = MOD_TARGET_ITEM, .help = "The items that this item goes into"},
     {"fits_mount", MOD_KEY_POINT, MOD_UNIT_NONE, FIELD(fits_mount), .standard = MOUNT_MAGAZINE, .expected = "the name of a mount",
      .help = "The mount that it goes on, on each item of fits_in"},
+    {"slot_size", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(slot_size), .min = 1, .max = CONTAINER_SLOTS_MAX, .standard = "1", .flags = MOD_KEY_SERVER,
+     .help = "How many slots of a container it takes"},
 };
 
 static const ModKeyGroup groups[] = {
@@ -33,8 +35,14 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_gun, ItemRecord, gun),
     MOD_PART(mod_part_look, ItemRecord, look),
     MOD_PART(mod_part_event, ItemRecord, look),
+    MOD_PART(mod_part_loop_effect, ItemRecord, loops),
+    MOD_PART(mod_part_states, ItemRecord, states),
     MOD_PART(mod_part_mount, ItemRecord, mounts),
     MOD_PART(mod_part_attachment, ItemRecord, attachment),
+    MOD_PART(mod_part_container, ItemRecord, container),
+    MOD_PART(mod_part_phone, ItemRecord, phone),
+    MOD_PART(mod_part_key, ItemRecord, key),
+    MOD_PART(mod_part_money, ItemRecord, money),
     MOD_PART(mod_part_sale, ItemRecord, sale),
 };
 
@@ -61,13 +69,17 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "keep_when_empty: requires ammo");
         return 0;
     }
-    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size) || !mod_attachment_check(&r->attachment, ITEM_OWN_EVENTS, why, why_size))
+    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size) || !mod_states_check(&r->states, &r->look, &r->loops, ITEM_STATES, why, why_size) ||
+        !mod_attachment_check(&r->attachment, ITEM_OWN_EVENTS, why, why_size))
         return 0;
     /* The mount of the magazine is there with no key. */
     if (r->mounts.count == MOUNTS_MAX && mod_mount_find(&r->mounts, MOUNT_MAGAZINE) == NULL) {
         snprintf(why, why_size, "too many mounts (max %d with mount.magazine)", MOUNTS_MAX);
         return 0;
     }
+    if (mod_container_problem(&r->container, seen, why, why_size) || mod_phone_problem(&r->phone, seen, why, why_size) ||
+        mod_money_problem(&r->money, seen, r->gun.bullet[0] != 0, r->ammo, why, why_size))
+        return 0;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;

@@ -10,7 +10,7 @@ The package includes `data/`. The launcher creates `config.txt` on first use, wi
 
 - `OverRosa-server-<version>.zip` with the server, the launcher and `data/`.
 - `OverRosa-client-<version>.zip` with the client, `data/`, the shaders and the DLL files.
-- `OverRosa-SDK-<version>.zip` with `overrosa_pack.exe`, `pack_mod.py`, the model tools (`model_convert.py`, `model_split.py`, `mesh_simplify.py`) and the docs of the SDK (`make_sdk_package.ps1`).
+- `OverRosa-SDK-<version>.zip` with `overrosa_pack.exe`, `overrosa_map.exe`, `pack_mod.py`, the model tools (`model_convert.py`, `model_split.py`, `mesh_simplify.py`) and the docs of the SDK (`make_sdk_package.ps1`).
 
 Each zip has a `.sha256` file. The game data is not in this repository. The workflow downloads it from the data releases `server-data-0.24` and `client-data-0.24` of `TheGreatVulpzin/OpenSubRosa24`. The launcher checks for a new server in the releases of OverRosa.
 
@@ -88,7 +88,7 @@ copy the new executables by hand once. The new launcher updates itself from then
 
 One tag `vX.Y.Z` makes one GitHub release with two zips: `OverRosa-server-<tag>.zip` and `OverRosa-client-<tag>.zip`
 (each with its `.sha256` file). The release title is `OpenSubRosa <tag>` and the notes list both downloads.
-The client zip holds `opensubrosa_client.exe` (the native client), `LEIA-ME.txt`, `version.txt`, the folders `data`, `shader`, `sound`
+The client zip holds `opensubrosa_client.exe` (the native client), `LEIA-ME.txt`, `CREDITS.txt` (from `CREDITS.md`), `version.txt`, the folders `data`, `shader`, `sound`
 and `texture`, and the DLL files that the client loads (`SDL2.dll`, `OpenAL32.dll`, `wrap_oal.dll`, `libspeex.dll`, `libspeexdsp.dll`).
 
 The game data and the DLL files are not in git. They come from the data release `client-data-0.24`, in the same way as the server data:

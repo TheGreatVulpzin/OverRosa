@@ -258,7 +258,7 @@ static int voice_key_in_both_menus(void)
     if (sr_data_option.voicemb != 0 || sr_data_option.voicekey != KEY_P) return fail("the voice key did not replace the mouse button");
     sr_data_option.voicechat = 0;
     if (!click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "main after voice") || !click("Options") ||
-        !wait_screen(options_screen, 10, 300, STEP_MS, "options after voice") || !click("Key Bindings") ||
+        !wait_screen(options_screen, 10, 300, STEP_MS, "options after voice") || !click("Keybindings") ||
         !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu after voice")) return 0;
     view = snapshot();
     if (item_index(&view, "P") < 0 || !shot("keys-voice")) return fail("the key menu does not show the key of the voice menu");
@@ -276,21 +276,21 @@ static int bound_keys(void)
     SmokeFrame view;
     double old_key, new_key;
 
-    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Key Bindings") ||
+    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Keybindings") ||
         !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu") || !shot("keys-start")) return 0;
     if (!click("W") || !shot("keys-waiting") || !key_press(KEY_I) || !click("Reset to Defaults")) return 0;
     view = snapshot();
     if (item_index(&view, "W") < 0 || item_index(&view, "I") >= 0) return fail("the reset did not bring the start keys back");
     /* Forward and the map get the same key, then forward gets another one. */
     if (!click("W") || !key_press(KEY_I) || !click("C") || !key_press(KEY_I) || !shot("keys-shared") || !click("I") || !key_press(KEY_K)) return 0;
-    if (!click("D") || !key_press(KEY_ESCAPE) || !click("Enter") || !key_press(KEY_J) || !click("Space")) return 0;
+    if (!click("D") || !key_press(KEY_ESCAPE) || !click("Enter") || !key_press(KEY_M) || !click("Space")) return 0;
     InterlockedExchange(&buttons, 8);
     if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse button")) return 0;
     InterlockedExchange(&buttons, 0);
     if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse button up") || !click("V") || !key_press(KEY_B) || !shot("keys-changed") || !click("Back") ||
         !wait_screen(options_screen, 3, 0, STEP_MS, "options again")) return 0;
     if (!config_has_line("bind_forward=14") || !config_has_line("bind_info=12") || !config_has_line("bind_right=7") ||
-        !config_has_line("bind_jump=1003") || !config_has_line("bind_chat=13") ||
+        !config_has_line("bind_jump=1003") || !config_has_line("bind_chat=16") ||
         !config_has_line("voicekey=5") || !config_has_line("voicemb=0")) return fail("the keys are not in config.txt");
     fprintf(stderr, "SMOKE ASSERT keys-file PASS\n");
     if (!click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "back to main") || !voice_key_in_both_menus() || !click("Start") ||
@@ -304,7 +304,7 @@ static int bound_keys(void)
     fprintf(stderr, "SMOKE ASSERT keys-walk %s old=%.2f new=%.2f\n", old_key >= 0.0 && new_key > old_key + 0.5 ? "PASS" : "FAIL", old_key, new_key);
     if (old_key < 0.0 || new_key <= old_key + 0.5) return fail("the player does not walk with the new key");
     /* The key opens an empty chat, and Return sends the text. */
-    if (!key_press(KEY_J)) return 0;
+    if (!key_press(KEY_M)) return 0;
     if (!cl_data_input_chat || cl_data_input_chat_text[0] != 0) return fail("the new key did not open an empty chat");
     if (!push_text("hello") || !wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "chat text") || !shot("chat")) return 0;
     if (strcmp(cl_data_input_chat_text, "hello") != 0) return fail("the chat does not have the typed text");

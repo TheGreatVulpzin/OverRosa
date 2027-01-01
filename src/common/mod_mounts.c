@@ -32,7 +32,7 @@ const ModKey mod_part_mount[6] = {
      .help = "The items that fit here. An item with fits_in fits too"},
     {"mount.<name>.item", MOD_KEY_NAME, MOD_UNIT_NONE, MOUNT(item), .target = MOD_TARGET_ITEM, .list = &mounts,
      .help = "The item that a new thing has here. It always fits"},
-    {"mount.<name>.locked", MOD_KEY_YES_NO, MOD_UNIT_NONE, MOUNT(locked), .list = &mounts, .help = "With yes the item cannot come off"},
+    {"mount.<name>.locked", MOD_KEY_BOOL, MOD_UNIT_NONE, MOUNT(locked), .list = &mounts, .help = "With true the item cannot come off"},
     {"mount.<name>.rotation", MOD_KEY_VEC3, MOD_UNIT_ANGLE, MOUNT(rotation), .min = -360, .max = 360, .list = &mounts,
      .help = "How the item turns, in degrees around the right, up and back axes, in this order"},
     {"mount.<name>.title", MOD_KEY_TEXT, MOD_UNIT_NONE, MOUNT(title), .list = &mounts, .help = "The name of the place that a player reads"},
@@ -74,7 +74,7 @@ const char *mod_attachment_effect(const ModAttachment *a, const char *event)
     return NULL;
 }
 
-int mod_attachment_check(const ModAttachment *a, unsigned events, char *why, size_t why_size)
+int mod_attachment_check(const ModAttachment *a, EntityEvents events, char *why, size_t why_size)
 {
     int i;
 

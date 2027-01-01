@@ -4,11 +4,13 @@
  * Packed event words carry indices, flags and signed values.
  */
 #include "setup/events.h"
+#include "setup/combat_view.h"
 #include "setup/messages.h"
 #include "setup/newspaper_line.h"
 #include "setup/scene_packets.h"
 #include "setup/shot_tracks.h"
 #include "audio/sound_create.h"
+#include "audio/sound_mods.h"
 #include "render/effect_play.h"
 #include "render/sprites.h"
 #include "render/sprite_pool.h"
@@ -19,6 +21,7 @@
 #include "bullets.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mods.h"
 #include "logic.h"
 #include "packet.h"
@@ -55,6 +58,7 @@ enum {
 #define HIT_SPEED 0.03333333507180214f
 #define HIT_MIN_SPEED 0.008333333767950535f
 #define POPPED_RADIUS 0.25f
+#define SHARDS_RANGE 80.0 /* meters */
 /* The server gives 1 for a magazine that goes in and 0.875 for one that goes out. */
 #define UNLOAD_PITCH 0.95f
 /* A piece that goes on or comes off has the same sound, with a pitch past these (item_mounts.c). */
@@ -146,13 +150,15 @@ static void event_shot(const Event *event)
         item_point(&start, item, &gun.muzzle);
     if (!sr_server)
         createbullet(bullet, &start, &event->vec, 0);
-    shot_tracks_add(item->type, bullet, &start, &event->vec, event->tick);
+    shot_tracks_add(item->type, bullet, item->parent_human, &start, &event->vec, event->tick);
     /* A shot with many bullets has one event for each of them, and only one sound, one flash and one casing. */
     first = event->attach_type != last_item || event->tick != last_tick;
     last_item = event->attach_type;
     last_tick = event->tick;
     if (!first)
         return;
+    if (sound_is_recent(event))
+        combat_view_shot(event->attach_type, &start, &event->vec);
     if (gun.rules.view_recoil > 0.0f && sound_is_recent(event))
         view_recoil(item, gun.rules.view_recoil);
     if (gun_event(event, event->attach_type, "fire", "muzzle"))
@@ -268,6 +274,9 @@ static void event_item(const Event *event)
 #else
     item->type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & 63;
 #endif
+    /* A second event of a stored item does not change its place in the list. */
+    if (event->range_mode >= CONTAINER_SLOT && (!was_active || item->parent_item != event->attach_id || item->parent_slot < CONTAINER_SLOT))
+        item_contents_mark((int)((unsigned)event->param & ITEM_INDEX_MASK));
     item->parent_human = event->attach_type;
     item->parent_item = event->attach_id;
     item->parent_slot = event->range_mode;
@@ -280,9 +289,9 @@ static void event_player(const Event *event)
     player->active = (event->param >> 9) & 1;
     if (!player->active) return;
     player->is_bot = (event->param >> 8) & 1;
-    /* The team has 6 bits, and it is the index of a stock and of a color. */
+    /* The team is the index of a stock and of a color. */
     player->team = (event->param >> 10) - 1;
-    if (player->team >= (int)(sizeof sr_data_market.stocks / sizeof sr_data_market.stocks[0])) player->team = NO_TEAM;
+    if (player->team >= TEAM_RECORDS) player->team = NO_TEAM;
     player->human_id = (unsigned)event->attach_type < SR_HUMAN_CAPACITY ? event->attach_type : -1;
     player->money = event->attach_id;
     player->look_a = (unsigned)event->range_mode & 3;
@@ -427,9 +436,11 @@ static void event_hit(const Event *event)
     const int kind = event->attach_type;
 
     if (kind >= HIT_WALL && kind <= HIT_METAL) {
-        int bullet;
-        const int type = shot_tracks_find(&event->pos, event->tick, &bullet), effect = hit_effect(type, bullet, kind);
+        int bullet, shooter;
+        const int type = shot_tracks_find(&event->pos, event->tick, &bullet, &shooter), effect = hit_effect(type, bullet, kind);
 
+        if (kind == HIT_BODY)
+            combat_view_hit(shooter, &event->pos);
         if (effect != EFFECT_NOT_SET) {
             EffectSource source = {0};
 
@@ -458,8 +469,11 @@ static void event_block_damage(const Event *event)
     int face = event->range_mode;
     if (BLOCK_KIND(word) != BLOCK_SPEC) return;
     if (face != -1) {
-        createwindowsprites_block(area, x, y, z, word, face, &event->pos, (const float *)&event->vec);
-        glass_sound(event);
+        /* A large blast breaks the glass of the whole city. Nobody sees or hears the pieces that are far away. */
+        if (vectordistance(&event->pos, &cl_data_audio_camera.pos) < SHARDS_RANGE) {
+            createwindowsprites_block(area, x, y, z, word, face, &event->pos, (const float *)&event->vec);
+            glass_sound(event);
+        }
         word |= (3u << (((unsigned)face & ~1u) & 31)) << 16;
     }
     if (!sr_server) area_interior_setblock(area, x, y, z, word);
@@ -480,6 +494,7 @@ void client_eventsimulation(void)
     for (; sr_data_blocktemp.last_event != sr_numofevents;
          sr_data_blocktemp.last_event = (sr_data_blocktemp.last_event + 1) & EVENT_RING_MASK) {
         const Event *event = &sr_events[sr_data_blocktemp.last_event];
+        sound_mods_seed((unsigned)event->tick);
         switch (event->type) {
         case EVENT_SOUND:
             if (sound_is_recent(event)) {
@@ -516,11 +531,11 @@ void client_eventsimulation(void)
         case EVENT_MISSION: if (!sr_server) event_mission(event); break;
         case EVENT_STOCKS:
             if (!sr_server) {
-                sr_data_market.stocks[0].price_int = (unsigned)event->param & WORD_MASK;
-                sr_data_market.stocks[1].price_int = event->param >> 16;
-                sr_data_market.stocks[2].price_int = (unsigned)event->attach_type & WORD_MASK;
-                sr_data_market.stocks[3].price_int = event->attach_type >> 16;
-                sr_data_market.stocks[4].price_int = (unsigned)event->attach_id & WORD_MASK;
+                TEAM_STOCK(0)->price_int = (unsigned)event->param & WORD_MASK;
+                TEAM_STOCK(1)->price_int = event->param >> 16;
+                TEAM_STOCK(2)->price_int = (unsigned)event->attach_type & WORD_MASK;
+                TEAM_STOCK(3)->price_int = event->attach_type >> 16;
+                TEAM_STOCK(4)->price_int = (unsigned)event->attach_id & WORD_MASK;
             }
             break;
         case EVENT_BULLET_HIT: event_hit(event); break;
@@ -546,4 +561,6 @@ void client_eventsimulation(void)
             break;
         }
     }
+    sound_mods_seed(0);
+    combat_view_tick();
 }

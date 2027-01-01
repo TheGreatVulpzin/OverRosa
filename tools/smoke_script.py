@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 MAX_STEPS = 256
 MAX_LINE = 160
-KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "fire")
+KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "e", "g", "h", "j", "c", "tab", "pageup", "pagedown", "fire")
 
 
 def check_text(text):
@@ -101,7 +101,9 @@ def check_text(text):
                 ok = len(parts) == 3 and all(abs(float(p)) <= 2000 for p in parts)
             except ValueError:
                 ok = False
-        elif word == "wait":
+        elif word == "phase":
+            ok = rest in ("1", "2", "3")
+        elif word in ("wait", "menu_wait"):
             ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 100000
         elif word == "spawn_human":
             parts = rest.split()
@@ -128,11 +130,26 @@ def check_text(text):
             ok = match is not None and int(match.group(1)) < 4096 and int(match.group(2)) <= 8
         elif word == "sun":
             try:
-                ok = 0 <= float(rest) <= 90
+                ok = 0 <= float(rest) <= 360
+            except ValueError:
+                ok = False
+        elif word == "timelapse":
+            match = re.fullmatch(r"([0-9.]+) ([0-9.]+) (\d{1,6})", rest)
+            try:
+                ok = match is not None and float(match.group(1)) <= 720 and float(match.group(2)) <= 720 and 0 < int(match.group(3)) <= 100000
+            except ValueError:
+                ok = False
+        elif word == "meteor":
+            ok = rest == ""
+        elif word in ("moon", "year"):
+            try:
+                ok = 0 <= float(rest) <= 1
             except ValueError:
                 ok = False
         elif word == "shadows":
             ok = bool(re.fullmatch(r"[01] [01] [01]", rest))
+        elif word == "list_players":
+            ok = rest.isdigit() and 1 <= int(rest) <= 200
         elif word == "gametype":
             ok = bool(re.fullmatch(r"[0-4]", rest))
         elif word == "freecam" and rest.startswith("sky "):
@@ -162,8 +179,12 @@ def check_text(text):
                       and -5 <= float(parts[2]) <= 5)
             except ValueError:
                 ok = False
-        elif word == "aim":
+        elif word in ("aim", "destroy", "glass"):
             ok = rest == ""
+        elif word == "help":
+            ok = rest in ("on", "off")
+        elif word == "wheel":
+            ok = bool(re.fullmatch(r"-?\d+", rest)) and 1 <= abs(int(rest)) <= 20
         elif word == "view":
             ok = rest in ("first", "third")
         elif word == "sweep":
@@ -184,6 +205,10 @@ def check_text(text):
                 ok = False
         elif word == "give":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+ [01]", rest)) and len(rest) < 80
+        elif word == "place":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+( -?\d+(\.\d+)?){4}", rest)) and len(rest) < 80
+        elif word == "effect":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+( -?\d+(\.\d+)?){3}", rest)) and len(rest) < 80
         elif word == "heard":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+", rest)) and len(rest) < 80
         elif word == "hold":

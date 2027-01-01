@@ -1,10 +1,14 @@
 /* The records of the active mods. See mod_files.h. */
 #include "mod_files.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "content_limits.h"
+#include "map_check.h"
+#include "mod_parts.h"
 
 #define OPTIONS_PATH "overrosa/" MOD_OPTIONS_FILE
 
@@ -40,22 +44,44 @@ static int read_options(ModOptionFile *out)
     return good;
 }
 
-/* The files of content/ of the local mods. The caller frees the list. Return NULL with no memory. */
+/* The files of content/ and the map files of the local mods. The caller frees the list. Return NULL with no memory. */
 static AssetFileRef *local_files(int *count)
 {
-    int room = 256;
+    static const char *const folders[] = {MOD_FOLDER, "data", "data/building", "data/block"};
+    int room = 256, i;
 
     for (;;) {
         AssetFileRef *refs = malloc((size_t)room * sizeof *refs);
 
         if (refs == NULL)
             return NULL;
-        *count = asset_core_local_files(MOD_FOLDER, refs, room);
+        *count = 0;
+        for (i = 0; i < (int)MOD_COUNT(folders) && *count < room; i++)
+            *count += asset_core_local_files(folders[i], refs + *count, room - *count);
         if (*count < room)
             return refs;
         free(refs);
         room *= 2;
     }
+}
+
+/* The records in a map file, from malloc. A file that cannot be read has none. */
+static char *read_map(const char *file, size_t *length)
+{
+    FILE *f = fopen(file, "rb");
+    long size = 0;
+    unsigned char *data = NULL;
+    char *text;
+
+    if (f != NULL && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0)
+        data = malloc((size_t)size);
+    if (data == NULL || fread(data, 1, (size_t)size, f) != (size_t)size)
+        size = 0;
+    if (f != NULL)
+        fclose(f);
+    text = map_file_records(file, size > 0 ? data : NULL, (size_t)size, length);
+    free(data);
+    return text;
 }
 
 static ModBuild *build_local(void)
@@ -78,6 +104,8 @@ static ModBuild *build_local(void)
         for (i = 0; i < count; i++) {
             snprintf(sources[i].mod, sizeof sources[i].mod, "%s", refs[i].mod);
             snprintf(sources[i].file, sizeof sources[i].file, "%s", refs[i].file);
+            if (map_file_is(refs[i].file))
+                sources[i].text = read_map(refs[i].file, &sources[i].length);
         }
         input.mods = mods;
         input.mod_count = asset_core_mod_count();
@@ -89,6 +117,8 @@ static ModBuild *build_local(void)
         made = mod_build(&input);
         mod_options_free(&options);
     }
+    for (i = 0; sources != NULL && i < count; i++)
+        free((void *)(uintptr_t)sources[i].text);
     free(refs);
     free(sources);
     return made;

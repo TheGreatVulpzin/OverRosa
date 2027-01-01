@@ -8,7 +8,7 @@
  *   hit_mode        base: the hit spheres of the game, so a big model does not give a bigger target. model: the radii of the chunk HITS of the
  *                   model file (the pack tool writes it). manual: the radii of the keys hit0 to hit14. A key that is missing keeps the radius
  *                   of the game.
- *   default         the body with "yes" is the body of each human that the server gives no other body, and its hit rule is the one of the whole
+ *   default         the body with "true" is the body of each human that the server gives no other body, and its hit rule is the one of the whole
  *                   server. With no such body the humans keep the body of the game.
  *   group.<name>    a group of parts, of which one variant shows, for example group.hair=long:1,short:2,none. A variant is a name and its part
  *                   numbers (dress:3+5). The first variant is the default. "none" is the variant with no part. A part is in one group at most,

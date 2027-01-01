@@ -9,6 +9,7 @@
 #include "action_show.h"
 #include "client.h"
 #include "effect_mods.h"
+#include "mission_mods.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
 #include "setup/scene_text.h"
@@ -54,9 +55,66 @@ static void show_progress(int player, const char *text, int ticks)
     game_packets_widget(&widget);
 }
 
+static int show_status(int player, int slot, int status, int ticks)
+{
+    const WireStatus shown = {(uint8_t)slot, (uint16_t)status, (uint32_t)action_show_seconds(ticks)};
+
+    /* The view can go to the player later, so the call must come again. */
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    scene_status(&shown);
+    return 1;
+}
+
+static int show_shop(int player, const WireShop *shop)
+{
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    scene_shop(shop);
+    return 1;
+}
+
+/* The client is the server too, so it has the bases and the prices. */
+static int show_team(int player, const WireTeam *team)
+{
+    (void)player;
+    (void)team;
+    return 1;
+}
+
+/* The client has the states of the things too. */
+static int show_entity_state(int player, const WireEntityState *state)
+{
+    (void)player;
+    (void)state;
+    return 1;
+}
+
+/* The client has the missions of the game too, also the ones of a new team. */
+static int show_mission(int player, const WireMission *mission)
+{
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    if (mission->slot < MISSION_RUN_SLOTS)
+        missions_told(mission);
+    return 1;
+}
+
+/* The game of a local player reads the records itself. */
+static int has_records(int player)
+{
+    return player == cl_data_audio_camera.player;
+}
+
+/* A local game has no console of a server, so the warnings of the mods go to the error stream of the client. */
+static void show_warning(const char *text)
+{
+    fprintf(stderr, "warning: %s\n", text);
+}
+
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, show_entity_state, has_records, show_warning};
 
     actions_set_output(&output);
 }

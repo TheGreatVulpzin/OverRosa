@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <string.h>
 
+#include "audio/ui_sounds.h"
 #include "client.h"
 #include "sr_runtime.h"
 #include "draw.h"
@@ -343,6 +344,31 @@ void __cdecl setmenuitem(int option, ...)
     va_end(args);
 }
 
+/* Say if the player can press an item with the mouse. A plain text has no box around it and does nothing, and a key of the game has no size. */
+static int is_button(const MenuItem *item)
+{
+    return item->width > 0.0f && (item->height > item->text_size || item->callback != 0 || item->links[0] != -1);
+}
+
+/* Tell the sounds of the menus about a new button under the mouse and about each button that was not pressed in the frame before. */
+static void menu_sounds(int over)
+{
+    static int last_over = -1, last_count = 0;
+    int i;
+
+    /* Another menu has other items, so the one under the mouse is not new then. */
+    if (over != last_over && over != -1 && cl_data_menu_item_count == last_count && is_button(&cl_data_menu_items[over]))
+        ui_sound(UI_HOVER);
+    last_over = over;
+    last_count = cl_data_menu_item_count;
+    for (i = 0; i < cl_data_menu_item_count; i++) {
+        const MenuItem *item = &cl_data_menu_items[i];
+
+        if (item->pressed != 0 && item->pressed_previous == 0 && is_button(item))
+            ui_sound(UI_CLICK);
+    }
+}
+
 /* Find the item under the mouse and the items of the keys that went down, then call the
  * callback of each pressed item. A button is pressed for one frame only. A click clears the
  * presses of the frame before. The loop index stays in menu_item_index, so a callback knows
@@ -352,7 +378,7 @@ void __cdecl checkmenuitems(void)
     const InputMouse *mouse = &cl_data_input_mouse;
     int click = mouse->left != 0 && cl_data_input_mouse_previous.left == 0;
     int count = cl_data_menu_item_count;
-    int i;
+    int i, over = -1;
 
     for (i = 0; i < count; i++)
         if (click || cl_data_menu_items[i].repeat != 0)
@@ -369,6 +395,7 @@ void __cdecl checkmenuitems(void)
             item->y <= my && (double)my < (double)item->y + item->height) {
             if (item->disabled == 0) {
                 item->hover = 1;
+                over = i;
                 cl_data_fonts[cl_data_fontnum].cursor = item->cursor;
                 if (mouse->left != 0 && cl_data_input_mouse_previous.left == 0)
                     item->pressed = 1;
@@ -391,6 +418,7 @@ void __cdecl checkmenuitems(void)
         else
             item->fade = (float)((1.0 - item->fade) * 0.125 + item->fade);
     }
+    menu_sounds(over);
     cl_data_audio_input_blocked = 0;
     /* A callback can change the index, so each access reads it again. */
     for (cl_data_menu_item_index = 0; cl_data_menu_item_index < cl_data_menu_item_count;

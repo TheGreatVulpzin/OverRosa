@@ -27,6 +27,7 @@ typedef struct ModEntry {
     ModProblem problem;
     /* 1 when the mod is in active.txt. A mod with a problem is never on. */
     int active;
+    int library; /* 1: it loads when a mod that is on needs it, so mod_manager_scan leaves it out */
     int files;
     uint64_t bytes;
 } ModEntry;
@@ -35,7 +36,7 @@ typedef struct ModEntry {
 void mod_manager_init(const CacheFs *fs);
 
 /* Read the mod folders and active.txt. The mods that are on come first, in the order of the layers, then the
- * others by name. Return the number of mods (at most "max"). A name in active.txt that has no folder is left
+ * others by name. A library (library=true in mod.ini) is not in the list. Return the number of mods (at most "max"). A name in active.txt that has no folder is left
  * out. */
 int mod_manager_scan(ModEntry *mods, int max);
 
@@ -43,7 +44,7 @@ int mod_manager_scan(ModEntry *mods, int max);
 int mod_manager_active_count(const ModEntry *mods, int count);
 
 /* Turn a mod on or off. A mod that is turned on goes to the end of the mods that are on (it wins over the
- * others). A mod with a problem stays off, and so does the one that would be the ninth to be on. Return the new
+ * others). A mod with a problem stays off, and so does one more than ASSET_MAX_MODS. Return the new
  * index of the mod, or -1 when nothing changed. */
 int mod_manager_toggle(ModEntry *mods, int count, int index);
 

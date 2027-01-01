@@ -74,6 +74,8 @@ Você não precisa do jogo original, o zip já vem com tudo.
 
 O OverRosa está licenciado sob a GNU General Public License v3.0. Veja [LICENSE](LICENSE) para detalhes.
 
+As bibliotecas e as outras coisas que usamos estão nos [Créditos](CREDITS.md).
+
 ## Aviso
 
 O Sub Rosa foi criado pela Cryptic Sea. O OverRosa e os projetos relacionados são não oficiais e feitos por fãs, com código descompilado do jogo original. A Cryptic Sea não endossa nem tem nada a ver com eles.

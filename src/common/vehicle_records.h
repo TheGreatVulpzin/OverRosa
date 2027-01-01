@@ -8,6 +8,7 @@
 
 #include "mod_parts.h"
 #include "mod_records.h"
+#include "mod_states.h"
 
 /* The first 7 bases are cars of the 16 point builder, then the van, the minivan and the truck. */
 #define VEHICLE_BASE_CARS 7
@@ -89,6 +90,9 @@ typedef struct VehicleRecord {
     ModDrive drive;
     ModWheel wheel;
     ModSale sale;
+    EntityLook look; /* the events engine_start and engine_stop */
+    LookLoops loops;
+    ModStates states;
     int traffic; /* server: how often the bots of the traffic drive the car, next to the other cars of the mods. 0 is never */
 } VehicleRecord;
 

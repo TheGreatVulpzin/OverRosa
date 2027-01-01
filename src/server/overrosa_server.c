@@ -8,6 +8,10 @@
 #include <windows.h>
 
 #include "actions.h"
+#include "shops.h"
+#include "map_places.h"
+#include "placements.h"
+#include "locations.h"
 #include "asset_registry.h"
 #include "assets.h"
 #include "overrosa_server.h"
@@ -17,7 +21,10 @@
 #include "body_mods.h"
 #include "action_show.h"
 #include "effect_mods.h"
+#include "mission_mods.h"
+#include "prop_mods.h"
 #include "vehicle_mods.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "packet.h"
 #include "sha256.h"
@@ -25,6 +32,8 @@
 #include "sr_runtime.h"
 #include "server.h"
 #include "vectors.h"
+#include "teams.h"
+#include "entity_states.h"
 
 #define MODS_FOLDER "overrosa\\mods"
 #define MOTD_FILE "overrosa\\motd.txt"
@@ -90,6 +99,8 @@ static char g_world_hash[65];
 static char g_records_hash[65];
 /* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
 static int g_world_mods;
+/* 1 when the folder of the mods has a library and nothing that uses it. The package of the server brings one, and that alone must not start the host. */
+static int g_only_libraries;
 /* The socket of the game, from the last datagram. The packets that no datagram asks for go out through it. */
 static uintptr_t g_socket;
 static int g_has_socket;
@@ -156,7 +167,7 @@ static void policy_value(const char *key, const char *value, const char *expecte
 /* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
  * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
  * refused client sees). The keys "welcome_sound", "welcome_message" and "welcome_icon" give the welcome of slice S2.
- * "allow_unsafe_limits" (yes or no) takes a mod with unsafe_limits=yes.
+ * "allow_unsafe_limits" (true or false) takes a mod with unsafe_limits=true.
  * A line that the reader does not know is left out with a line in the log. A missing
  * file means the default: accept every client. */
 static void policy_read(Policy *policy)
@@ -241,10 +252,10 @@ static void policy_read(Policy *policy)
         } else if (word_is(key, "welcome_scene")) {
             policy->welcome_scene = atoi(value) != 0;
         } else if (word_is(key, "allow_unsafe_limits")) {
-            if (mod_yes_no(value) >= 0)
-                policy->allow_unsafe_limits = mod_yes_no(value);
+            if (mod_bool(value) >= 0)
+                policy->allow_unsafe_limits = mod_bool(value);
             else
-                policy_value(key, value, MESSAGE_EXPECT_YES_NO);
+                policy_value(key, value, MESSAGE_EXPECT_BOOL);
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
@@ -535,6 +546,110 @@ static void show_progress(int player, const char *text, int ticks)
     unlock_module(NULL);
 }
 
+static int show_status(int player, int slot, int status, int ticks)
+{
+    const HostStatus shown = {slot, status, action_show_seconds(ticks)};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_status(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+static int show_shop(int player, const WireShop *shop)
+{
+    const HostShop shown = {shop->shop, shop->part, shop->count, shop->rows};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_shop(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+static int show_team(int player, const WireTeam *team)
+{
+    const HostTeam shown = {team->team, team->part, team->has_value, {team->base[0], team->base[1]}, team->price};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_team(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+static int show_entity_state(int player, const WireEntityState *state)
+{
+    const HostEntityState shown = {state->entity, state->index, state->own, state->game};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    host_set_game_point(g_host, (unsigned)sr_game.round_number, (unsigned)sr_numofevents);
+    length = host_set_entity_state(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+static int show_mission(int player, const WireMission *mission)
+{
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_mission(g_host, &peer, mission, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+/* A client that the host let in has the records file. */
+static int has_records(int player)
+{
+    HostAddress peer;
+    int api;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    api = host_peer_api(g_host, &peer);
+    unlock_module(NULL);
+    return api > 0;
+}
+
+static void warn_action(const char *text)
+{
+    sv_log("OverRosa: mod: %s", text);
+}
+
 /* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
  * filter below reaches this often enough for the waits of the host (250 ms and more). */
 static void resend_states(uintptr_t socket, uint64_t now_ms)
@@ -763,6 +878,7 @@ void overrosa_server_prepare_world(void)
     g_world_hash[0] = 0;
     g_records_hash[0] = 0;
     g_world_mods = 0;
+    g_only_libraries = 0;
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
         return;
     memset(&config, 0, sizeof config);
@@ -782,6 +898,7 @@ void overrosa_server_prepare_world(void)
     if (scan == NULL)
         return;
     catalog = host_scan_catalog(scan);
+    g_only_libraries = catalog->mod_count == 0 && catalog->issue_count == 0 && catalog->unused_libraries > 0;
     for (count = 0, i = 0; i < catalog->mod_count; i++)
         ids[count++] = catalog->mods[i].folder;
     /* The same mods, in the same order, as the offer: a later mod wins. The game reads its city, its buildings
@@ -795,19 +912,41 @@ void overrosa_server_prepare_world(void)
     i = vehicle_mods_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d vehicle types.", i);
+    if (prop_mods_catalog()->count > 0)
+        sv_log("OverRosa: the mods add %d prop types.", prop_mods_catalog()->count);
     i = body_mods_reload(1);
     if (i > 0)
         sv_log("OverRosa: the mods add %d bodies. The default body of a human is %s.", i,
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, show_entity_state, has_records, warn_action};
 
         actions_set_output(&output);
     }
+    map_places_reload();
+    i = teams_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d teams.", i);
+    entity_states_reload();
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);
+    i = input_mods_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d keys.", i);
+    i = shops_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d shops.", i);
+    i = locations_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d locations.", i);
+    i = mission_mods_count();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d missions.", i);
+    i = placements_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods place %d things on the map.", i);
     host_catalog_world_hash(catalog, g_world_hash);
     records_hash(catalog, g_records_hash);
     for (i = 0; i < catalog->mod_count; i++)
@@ -833,6 +972,11 @@ int overrosa_server_start(uint16_t port)
         return 1;
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
         sv_log("OverRosa: no folder " MODS_FOLDER ", the host is off.");
+        return 0;
+    }
+    /* The file host.ini is a sign that the owner wants the host with no mod. */
+    if (g_only_libraries && GetFileAttributesA(POLICY_FILE) == INVALID_FILE_ATTRIBUTES) {
+        sv_log("OverRosa: no mods in " MODS_FOLDER ", the host is off.");
         return 0;
     }
     memset(&g_config, 0, sizeof g_config);

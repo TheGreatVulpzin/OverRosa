@@ -51,7 +51,7 @@ int registry_reload_changed(int kind, RegistryLoad load, RegistryClear clear)
 
 int registry_file_passes(int kind, const char *path)
 {
-    size_t limit = kind == ASSET_KIND_SOUND ? MEDIA_WAV_MAX_FILE : MEDIA_PNG_MAX_FILE;
+    size_t limit = kind == ASSET_KIND_SOUND ? MEDIA_SOUND_MAX_FILE : MEDIA_PNG_MAX_FILE;
     uint8_t *bytes;
     void *handle;
     size_t got;
@@ -69,7 +69,7 @@ int registry_file_passes(int kind, const char *path)
     }
     got = os_fread(bytes, 1, limit + 1, handle);
     os_fclose(handle);
-    ok = got <= limit && (kind == ASSET_KIND_SOUND ? media_check_wav(bytes, got) : media_check_png(bytes, got)) == NULL;
+    ok = got <= limit && (kind == ASSET_KIND_SOUND ? media_check_sound(bytes, got) : media_check_png(bytes, got)) == NULL;
     os_free(bytes);
     return ok;
 }

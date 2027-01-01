@@ -9,13 +9,14 @@
 #include "game_records.h"
 #include "mod_manifest.h"
 
-#define TYPES_MAX 16
+#define TYPES_MAX 32
 
 /* The numbers of one type that have a record. */
 typedef struct Numbers {
-    char *records; /* the good records so far, for ModType.review */
+    char *records; /* the good records so far for ModType.review, or NULL when the type has none */
     int count;
     unsigned char *taken; /* one byte for each place of the table */
+    const ModResolvedRecord *last; /* for a type with only one record that counts */
 } Numbers;
 
 typedef struct Work {
@@ -84,16 +85,38 @@ static int is_server_line(const ModType *type, const char *line)
     return number >= 0 && (mod_key_at(type, number, NULL)->flags & MOD_KEY_SERVER) != 0;
 }
 
+/* Say if a client gets the record. */
+static int is_for_client(const ModResolvedRecord *r)
+{
+    const char *line, *word = r->type->client_key;
+
+    if (r->type->server_only)
+        return 0;
+    if (word == NULL)
+        return 1;
+    for (; *word != 0; word += strspn(word, " ")) {
+        const size_t n = strcspn(word, " ");
+
+        /* A word with a dot at its end is the start of a family of keys. */
+        for (line = r->text; *line != 0; line += strcspn(line, "\n") + 1)
+            if (strncmp(line, word, n) == 0 && (word[n - 1] == '.' || line[n] == '='))
+                return 1;
+        word += n;
+    }
+    return 0;
+}
+
 static void put_record(Work *w, const ModResolvedRecord *r, int number)
 {
+    const int shared = is_for_client(r);
     char head[MOD_REF_SIZE + 96];
     const char *line = r->text;
     int skip;
 
     snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n%s", r->mod, r->name, r->type->name, number,
-             r->unsafe ? MOD_UNSAFE_KEY "=yes\n" : "");
+             r->unsafe ? MOD_UNSAFE_KEY "=true\n" : "");
     put(w, &w->out->server, &w->server_room, head, strlen(head));
-    if (!r->type->server_only)
+    if (shared)
         put(w, &w->out->client, &w->client_room, head, strlen(head));
     /* The first two lines of the text are the header and the type. */
     for (skip = 0; skip < 2; skip++)
@@ -102,7 +125,7 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
         const size_t n = strcspn(line, "\n") + 1;
 
         put(w, &w->out->server, &w->server_room, line, n);
-        if (!r->type->server_only && !is_server_line(r->type, line))
+        if (shared && !is_server_line(r->type, line))
             put(w, &w->out->client, &w->client_room, line, n);
         line += n;
     }
@@ -123,9 +146,9 @@ static Numbers *numbers_of(Work *w, const ModType *type)
     }
     n = &w->numbers[t];
     if (n->taken == NULL) {
-        n->records = malloc((size_t)mod_type_places(type) * type->record_size);
+        n->records = type->review != NULL ? malloc((size_t)mod_type_places(type) * type->record_size) : NULL;
         n->taken = calloc((size_t)mod_type_places(type), 1);
-        if (n->records == NULL || n->taken == NULL) {
+        if ((type->review != NULL && n->records == NULL) || n->taken == NULL) {
             w->failed = 1;
             return NULL;
         }
@@ -140,6 +163,7 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
     ModParse parse = {0};
     int start = 0, room = r->type->max_records, place;
     char *record;
+    const char *free_place;
 
     if (n == NULL)
         return;
@@ -160,8 +184,8 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
         } else if (r->type->room != NULL) {
             r->type->room(record, &start, &room);
         }
-        for (place = start; place < start + room && n->taken[place]; place++)
-            ;
+        free_place = room > 0 ? memchr(n->taken + start, 0, (size_t)room) : NULL;
+        place = free_place != NULL ? (int)(free_place - (const char *)n->taken) : start + room;
         if (place == start + room)
             snprintf(why, sizeof why, "too many records with type=%s (max %d)", r->type->name, room);
         else if (w->out->server.length + r->length + MOD_REF_SIZE + 96 > CONTENT_RECORDS_MAX_BYTES)
@@ -174,7 +198,14 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
                 message_line(at, sizeof at, r->line, r->name, why);
                 add(w, &w->out->warnings, r->mod, file, at);
             }
-            memcpy(n->records + (size_t)n->count++ * r->type->record_size, record, r->type->record_size);
+            if (r->type->last_wins && n->last != NULL) {
+                snprintf(why, sizeof why, "mod \"%s\" also has type=%s in [%s], this record wins for all mods", n->last->mod, r->type->name, n->last->name);
+                message_line(at, sizeof at, r->line, r->name, why);
+                add(w, &w->out->warnings, r->mod, file, at);
+            }
+            n->last = r;
+            if (n->records != NULL)
+                memcpy(n->records + (size_t)n->count++ * r->type->record_size, record, r->type->record_size);
             n->taken[place] = 1;
             if (w->out->count++ == 0)
                 put_both(w, "; The records of all the mods of this server. OverRosa makes this file.\nformat=1\n");
@@ -266,10 +297,39 @@ static void read_packages(Work *w)
 
             snprintf(w->packages[m].id, sizeof w->packages[m].id, "%s", in->mods[m].mod);
             mod_options_apply(&w->packages[m], in->options, in->option_count, tell_option, &told);
+            w->packages[m].library &= !in->keep_libraries;
             w->good[w->good_count++] = m;
         }
     }
     free(text);
+}
+
+static int place_of(const ModBuildInput *in, const char *mod)
+{
+    int i;
+
+    for (i = 0; i < in->mod_count && strcmp(in->mods[i].mod, mod) != 0; i++)
+        ;
+    return i;
+}
+
+/* Say if the records of a map file count. The game reads only one file with a name, the one of the last mod, and so does this. */
+static int is_used(const ModBuildInput *in, const ModSource *source)
+{
+    const int mine = source->text != NULL ? place_of(in, source->mod) : 0;
+    int s;
+
+    if (source->text == NULL)
+        return 1;
+    if (source->length == 0)
+        return 0;
+    for (s = 0; s < in->source_count; s++) {
+        const ModSource *other = &in->sources[s];
+
+        if (other->text != NULL && mod_name_equal(mod_source_name(other), mod_source_name(source)) && place_of(in, other->mod) > mine)
+            return 0;
+    }
+    return 1;
 }
 
 static void build(Work *w)
@@ -293,7 +353,7 @@ static void build(Work *w)
 
         ordered[i] = list[order[i]];
         for (s = 0; s < in->source_count; s++) {
-            if (strcmp(in->sources[s].mod, ordered[i]->id) != 0)
+            if (strcmp(in->sources[s].mod, ordered[i]->id) != 0 || !is_used(in, &in->sources[s]))
                 continue;
             /* A mod that only replaces files can have a space in its id. The name of a record cannot. */
             if (mod_name_ok(ordered[i]->id)) {

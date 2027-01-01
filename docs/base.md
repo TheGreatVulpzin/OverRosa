@@ -17,7 +17,7 @@ The code, the data files, the tools and the tests of the base are not changed, e
 
 Lines that OverRosa keeps and the base removed (keep them in a merge of the base):
 
-- The "Music Volume" slider of the options menu (`src/client/menu/front.c`). OpenSubRosa24 removed it (pull request 12) because the game has no music. OverRosa keeps it for a later music of a mod. A comment above the two lines says so, and the merge will stop at a conflict there.
+- The "Music Volume" slider of the options menu (`src/client/menu/front.c`). OpenSubRosa24 removed it (pull request 12) because the game has no music. OverRosa keeps it for the music of the mods. A comment above the two lines says so, and the merge will stop at a conflict there.
 - The accents of the Player Name (`src/client/menu/front.c`, `docs/client/start.md` and the smoke scenario `playername`). OpenSubRosa24 takes ASCII letters only, because its packets carry 7 bits for each letter.
 - The switch `oldsolver` (`src/client/setup/ab_switch.h`, `bonds_reference.c`). OpenSubRosa24 does not have it.
 - The files of the release (`release.yml`, `make_release_notes.ps1`, `release-notes.md`, their test and `docs/release.md`). They name the packages of OverRosa and the SDK. OpenSubRosa24 has shorter notes since version 0.4.0: a link to the Quick Start in place of the list of downloads. Take that form when the README of OverRosa has a Quick Start.

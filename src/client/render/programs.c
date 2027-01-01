@@ -4,12 +4,15 @@
  * variables. The info logs of the compile and link steps go to one text log.
  */
 #include "render/programs.h"
+#include "render/night_sky.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #include "client.h"
 #include "gl_slots.h"
+#include "render/effect_light.h"
+#include "render/effect_play.h"
 #include "render/source.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -134,7 +137,7 @@ static int compile_files(int index, const char *vertex_file, const char *fragmen
                          char **fragment)
 {
     *vertex = loadsource(vertex_file);
-    *fragment = loadsource(fragment_file);
+    *fragment = night_sky_source(effect_light_source(index, loadsource(fragment_file)));
     return compileprogramobject(index, *vertex, *fragment);
 }
 
@@ -304,6 +307,8 @@ void __cdecl setupprogramobjects(void)
     if (compile_files(PROGRAM_LANDSCAPE, "shader/landscape.glvs", "shader/landscape.glfs", &vertex, &fragment) !=
         0)
         setup_landscape(&g_programs[PROGRAM_LANDSCAPE]);
+    effects_setup_program();
+    effect_light_setup_program();
     if (strlen(g_shader_log) != 0) {
         file = os_fopen("shaderoutput.txt", "wb");
         g_open_file = (int)file;

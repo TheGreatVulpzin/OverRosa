@@ -19,7 +19,7 @@ static const char *const kind_words[] = {"bool", "int", "number", "text", "choic
  * ask for it, so it gives no note. */
 static const char *const top_keys[] = {"id",   "name",     "version", "format",    "required", "description",  "author",     "license", "homepage",
                                        "tags", "requires", "optional", "conflicts", "after",    "capabilities", "script_api", "min_api",
-                                       MOD_UNSAFE_KEY};
+                                       MOD_UNSAFE_KEY, MOD_LIBRARY_KEY};
 
 typedef struct Reading {
     ModPackage *out;
@@ -209,8 +209,8 @@ int mod_option_set(ModOption *option, const char *key, const char *value, char *
 
     switch (option->kind) {
     case MOD_OPTION_BOOL:
-        good = mod_yes_no(value) >= 0;
-        snprintf(expected, sizeof expected, MESSAGE_EXPECT_YES_NO);
+        good = mod_bool(value) >= 0;
+        snprintf(expected, sizeof expected, MESSAGE_EXPECT_BOOL);
         break;
     case MOD_OPTION_INT:
     case MOD_OPTION_NUMBER: {
@@ -451,9 +451,13 @@ static void read_top_key(Reading *r, const char *key, const char *value)
     } else if (strcmp(key, "conflicts") == 0) {
         read_needs(r, key, value, &out->conflicts, 0);
     } else if (strcmp(key, MOD_UNSAFE_KEY) == 0) {
-        out->unsafe_limits = mod_yes_no(value) == 1;
-        if (mod_yes_no(value) < 0)
-            wrong_value(r, key, value, MESSAGE_EXPECT_YES_NO);
+        out->unsafe_limits = mod_bool(value) == 1;
+        if (mod_bool(value) < 0)
+            wrong_value(r, key, value, MESSAGE_EXPECT_BOOL);
+    } else if (strcmp(key, MOD_LIBRARY_KEY) == 0) {
+        out->library = mod_bool(value) == 1;
+        if (mod_bool(value) < 0)
+            wrong_value(r, key, value, MESSAGE_EXPECT_BOOL);
     } else {
         int i;
 
@@ -534,7 +538,8 @@ const ModOption *mod_option_find(const ModPackage *package, const char *name)
 
 /* ---- the order ---- */
 
-enum { MOD_WAITS, MOD_PLACED, MOD_LEFT_OUT };
+/* MOD_USED: a mod in the order that is no library, or that another mod of the order needs. */
+enum { MOD_WAITS, MOD_PLACED, MOD_USED, MOD_LEFT_OUT };
 
 typedef struct Order {
     const ModPackage *const *packages;
@@ -622,6 +627,42 @@ static int waits_for(const Order *o, const ModNeeds *needs)
     return 0;
 }
 
+/* Mark the mods of a list of needs. Return 1 when a mark is new. */
+static int mark_needs(const Order *o, const ModNeeds *needs)
+{
+    int i, marked = 0;
+
+    for (i = 0; i < needs->count; i++) {
+        const int other = find_package(o, needs->items[i].id);
+
+        if (other >= 0 && o->state[other] == MOD_PLACED) {
+            o->state[other] = MOD_USED;
+            marked = 1;
+        }
+    }
+    return marked;
+}
+
+/* Take the libraries that no mod needs out of the order. A library can need another one. Return the new count. */
+static int drop_libraries(const Order *o, int *order, int used)
+{
+    int i, kept = 0, changed = 1;
+
+    for (i = 0; i < used; i++)
+        if (!o->packages[order[i]]->library)
+            o->state[order[i]] = MOD_USED;
+    while (changed) {
+        changed = 0;
+        for (i = 0; i < used; i++)
+            if (o->state[order[i]] == MOD_USED)
+                changed |= mark_needs(o, &o->packages[order[i]]->requires) | mark_needs(o, &o->packages[order[i]]->optional);
+    }
+    for (i = 0; i < used; i++)
+        if (o->state[order[i]] == MOD_USED)
+            order[kept++] = order[i];
+    return kept;
+}
+
 int mod_package_order(const ModPackage *const *packages, int count, int *order, ModPackageTell tell, void *user)
 {
     Order o = {0};
@@ -669,6 +710,7 @@ int mod_package_order(const ModPackage *const *packages, int count, int *order, 
                     leave_out(&o, i, "requires: circular dependency");
         }
     }
+    used = drop_libraries(&o, order, used);
     free(o.state);
     return used;
 }

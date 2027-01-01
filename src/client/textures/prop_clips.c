@@ -12,12 +12,16 @@
 
 #include "client.h"
 #include "media_check.h"
+#include "render/lamp_shadow.h"
 #include "skin_clip.h"
 #include "sr_runtime.h"
 #include "textures/models.h"
+#include "vectors.h"
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <time.h>
 #endif
 
 #define PROP_MAX 16
@@ -167,6 +171,7 @@ static void write_model(Prop *prop)
 
     if (vertices == NULL)
         return;
+    lamp_shadow_model_changed(prop->model);
     for (t = 0; t < prop->tris; t++) {
         uint8_t *triangle = vertices + (size_t)t * 3 * stride;
         const uint32_t *corner = prop->corner + (size_t)t * 3;
@@ -247,6 +252,11 @@ unsigned prop_clips_tick_ms(unsigned real_ms)
     return fixed_step > 0.0 ? (unsigned)((tick_frame_latched ? tick_frame : frame_number) * PROP_CLIPS_TICK_MS * ticks_per_frame()) : real_ms;
 }
 
+int prop_clips_is_fixed(void)
+{
+    return fixed_step > 0.0;
+}
+
 double prop_clips_clock(void)
 {
 #ifdef _WIN32
@@ -275,6 +285,9 @@ double prop_clips_clock(void)
         start = now.QuadPart;
     return (double)(now.QuadPart - start) / (double)frequency.QuadPart;
 #else
-    return 0.0;
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
 #endif
 }

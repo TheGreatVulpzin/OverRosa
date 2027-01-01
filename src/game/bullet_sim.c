@@ -12,13 +12,17 @@
 #include <string.h>
 
 #include "collide.h"
+#include "combat.h"
 #include "economy.h"
 #include "events.h"
 #include "gun_rules.h"
 #include "objects.h"
+#include "props.h"
+#include "sr_limits.h"
 #include "sr_os.h"
 #include "area.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 #include "vectors.h"
 
 /* Game globals. */
@@ -104,9 +108,10 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         else
             dmg = dmg * 4;
     }
-    dmg = rule_damage(b, dmg, part_of_bone(hit->part));
+    dmg = human_status_damage(hu, rule_damage(b, dmg, part_of_bone(hit->part)), part_of_bone(hit->part));
     hurt_tax(b->owner, hu, dmg);
     hu->health -= dmg;
+    combat_hurt(b->owner, hit->human, dmg, COMBAT_BULLET);
     if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
     hu->stun_timer = whole_points(dmg * (double)rules->stun);
@@ -189,6 +194,8 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
             }
         } else {
             createevent_bullethit(0, 2, &hit->pos, &hit->normal);
+            if ((unsigned)b->owner < SR_MAX_PLAYER)
+                prop_set_user(hit->object, sr_players[b->owner].human_id);
             applydamageobject(hit->object, dmg);
         }
         bullet_push_face(b, hit);

@@ -13,7 +13,10 @@
 #include "menu/items.h"
 #include "menu/player.h"
 #include "client.h"
+#include "input/mod_keybindings.h"
 #include "player_actions.h"
+#include "render/pages.h"
+#include "render/status_view.h"
 #include "input/key_events.h"
 #include "sr_runtime.h"
 #include <string.h>
@@ -92,6 +95,8 @@ static void player_menu_state(Player *player)
 {
     if (!cl_data_audio_input_blocked) {
         if (action_pressed(ACTION_INFO)) sr_game.map_shown ^= 1;
+        if (action_pressed(ACTION_STATUSES)) status_view_toggle();
+        pages_read_keys();
         if (action_pressed(ACTION_MENU))
             cl_data_input_cursor = !cl_data_input_cursor && player->menu != 0;
     }
@@ -218,6 +223,9 @@ void getinputs(int player_index)
         player_addaction_menu(player_index, player->menu, player->menu_action);
         player->menu_action = 0;
     }
+#ifdef SR_CLIENT_NATIVE
+    mod_keybindings_tick(player_index, cl_data_input_cursor || cl_data_audio_input_blocked);
+#endif
     spectator_input();
     player->input_mode = player_control_mode(player);
     if (player->input_mode == CONTROL_NONE) {

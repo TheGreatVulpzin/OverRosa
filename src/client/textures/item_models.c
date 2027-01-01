@@ -11,6 +11,7 @@
 #include "client.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
+#include "textures/effect_models.h"
 #include "textures/mesh_edit.h"
 #include "textures/model_parts.h"
 #include "textures/models.h"
@@ -49,8 +50,9 @@ int game_model(const char *ref)
 {
     const int number = game_model_number(ref);
 
-    return number == GAME_MODEL_CASING ? sr_data_modellist.bullet_flat[0] : number == GAME_MODEL_DEBRIS ? sr_data_modellist.sprite[1] :
-           number >= GAME_MODEL_ITEMS ? sr_data_modellist.item[number - GAME_MODEL_ITEMS] : -1;
+    return number == GAME_MODEL_CASING ? sr_data_modellist.bullet_flat[0] :
+           number >= GAME_MODEL_ITEMS ? sr_data_modellist.item[number - GAME_MODEL_ITEMS] :
+           number == GAME_MODEL_DEBRIS ? sr_data_modellist.sprite[SPRITE_MODEL_DEBRIS] : -1;
 }
 
 /* Give the quads from first to the last quad one texture coordinate. */

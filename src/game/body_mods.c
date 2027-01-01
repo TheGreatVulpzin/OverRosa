@@ -1,6 +1,6 @@
 /* The bodies that the mods add: the records of content/*.ini with type=body (docs/modular.md, S5d).
  *
- * The server and the client read the same records file, so both have the same numbers. The body with default=yes sets the hit radii. A record never gives a file or code: only a name and numbers with limits. */
+ * The server and the client read the same records file, so both have the same numbers. The body with default=true sets the hit radii. A record never gives a file or code: only a name and numbers with limits. */
 #include "body_mods.h"
 
 #include <stdio.h>

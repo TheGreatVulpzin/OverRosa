@@ -65,7 +65,7 @@ static void make_mod(const char *id, const char *file, const char *text)
     {
         char ini[200];
 
-        snprintf(ini, sizeof ini, "format=2\nid=%s\nname=%s\nversion=1.0.0\nrequired=yes\n", id, id);
+        snprintf(ini, sizeof ini, "format=2\nid=%s\nname=%s\nversion=1.0.0\nrequired=true\n", id, id);
         write_file(path, ini);
     }
     snprintf(path, sizeof path, "overrosa/mods/%s/content/%s", id, file);

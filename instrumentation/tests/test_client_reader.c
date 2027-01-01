@@ -627,6 +627,7 @@ static void letters(void)
         {"Hello", "Hello"},
         {"a\xc3\xa7\xc3\xa3o, voc\xc3\xaa", "a\xe7\xe3o, voc\xea"},
         {"\xe2\x82\xac 5 \xe2\x80\xa6", "\x80 5 \x85"},
+        {"\xe2\x88\x9e", "\x81"},
         {"\xc5\x81\xc3\xb3""d\xc5\xba", "L\xf3""dz"},
         {"\xd0\x9c \xf0\x9f\x98\x80", "? ?"},
         {"e\xcc\x81", "e"},
@@ -643,14 +644,14 @@ static void letters(void)
     check("letters of the font in the same place", strcmp(out, texts[1].font) == 0);
     font_letters("abcdef", out, 4);
     check("letters of the font with a small room", strcmp(out, "abc") == 0);
-    font_letters_to_utf8("Jo\xe3o \x80\x81", out, sizeof out);
-    check("letters of the font as UTF-8", strcmp(out, "Jo\xc3\xa3o \xe2\x82\xac?") == 0);
+    font_letters_to_utf8("Jo\xe3o \x80\x81\x8d", out, sizeof out);
+    check("letters of the font as UTF-8", strcmp(out, "Jo\xc3\xa3o \xe2\x82\xac\xe2\x88\x9e?") == 0);
     font_letters_to_utf8("ab\xe3", out, 4);
     check("letters of the font as UTF-8, with no half character", strcmp(out, "ab") == 0);
     {
         char all[256], back[256], wide[1024];
 
-        /* Each letter that the font has comes back the same. The 5 letters with no character give "?". */
+        /* Each letter that the font has comes back the same. The 4 letters with no character give "?". */
         for (i = 1; i < 256; i++)
             all[i - 1] = (char)i;
         all[255] = 0;

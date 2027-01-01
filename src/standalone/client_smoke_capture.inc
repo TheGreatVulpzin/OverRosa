@@ -189,6 +189,7 @@ static int capture_buffer(void *window)
  * recording stops and the run goes on. This is for a run that nobody measures: the read back of each frame costs time. */
 static HANDLE video_pipe, video_process;
 static int video_state; /* 0 not started, 1 recording, 2 off */
+static volatile LONG video_frames; /* written so far */
 
 static void video_close(void)
 {
@@ -259,6 +260,8 @@ static void video_frame(void *window)
         fprintf(stderr, "SMOKE video: the pipe broke, the recording stops\n");
         video_close();
         video_state = 2;
+    } else {
+        InterlockedIncrement(&video_frames);
     }
     free(rgb);
 }

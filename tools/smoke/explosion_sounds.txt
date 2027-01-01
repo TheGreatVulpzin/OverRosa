@@ -1,0 +1,43 @@
+# The sounds of the explosions of overrosa.lib in the Demo: five near ones, a small one, a large one, two far ones, and a nuclear one.
+# Build the mod first, as explosion_types.txt says. SR_SOUND_LOG=<file> makes the log for tools/mix_sounds.py. Run:
+#   python -I tools/smoke_script.py tools/smoke/explosion_sounds.txt --game work/orig_game --files work/boom_files
+
+click Demo
+wait 60
+help off
+teleport 0 0 -10
+wait 40
+keys 1 4
+look 180 0
+wait 100
+effect overrosa.lib:fuel_explosion 16 0 0
+wait 300
+effect overrosa.lib:fuel_explosion 16 0 0
+wait 300
+effect overrosa.lib:charge_explosion 16 0 0
+wait 300
+effect overrosa.lib:charge_explosion 16 0 0
+wait 300
+effect overrosa.lib:gas_explosion 16 0 0
+shot near
+wait 300
+effect overrosa.lib:small_charge_explosion 10 0 0
+wait 260
+effect overrosa.lib:large_fuel_explosion 45 0 0
+wait 480
+freecam sky 180 -5 60
+wait 20
+effect overrosa.lib:fuel_explosion 150 0 0
+wait 420
+effect overrosa.lib:large_charge_explosion 350 0 0
+shot far
+wait 540
+look 0 0
+wait 20
+freecam sky 180 -5 90
+wait 20
+effect overrosa.lib:nuclear_explosion 1900 -240 0
+wait 600
+shot nuclear
+wait 1100
+leave

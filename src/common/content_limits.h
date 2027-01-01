@@ -16,7 +16,9 @@
 #define CONTENT_ITEM_TYPES_BASE 27
 /* The shop rows and the HUD hold an item type in 8 bits, so the new item types of the records (S3) end at 256. */
 #define CONTENT_ITEM_TYPES_WIRE 256
-#define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
+/* The last number is no type of a mod: the hidden item that holds what is in a chest (item_containers.h). */
+#define CONTENT_ITEM_TYPE_STORAGE (CONTENT_ITEM_TYPES_WIRE - 1)
+#define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPE_STORAGE - CONTENT_ITEM_TYPES_BASE)
 
 /* The bullet types. The base game has the numbers below CONTENT_BULLET_TYPES_BASE, and the bullets of the mods follow. */
 #define CONTENT_BULLET_TYPES_BASE 4
@@ -25,7 +27,7 @@
 /* The number of the wide format of the state and voice packets of the game: one byte after the type byte, only between two
  * peers of the wide protocol. A change of a width of the wide format changes this number. The value is far from 0 and 1, so a
  * packet of the original game does not look like one. */
-#define CONTENT_WIRE_WIDE_FORMAT 0xe1
+#define CONTENT_WIRE_WIDE_FORMAT 0xe2
 
 /* The widths of the item type in the packets. The narrow widths are the ones of the original game: a vanilla
  * client and a vanilla server use only these. The wide width is for two OverRosa peers that agree on the protocol
@@ -35,6 +37,9 @@
 #define CONTENT_WIRE_ID_BITS 8         /* the human and the item of a voice slot */
 #define CONTENT_WIRE_WIDE_ID_BITS 10   /* the human of a voice slot, between two wide peers (the item has the width of an index) */
 #define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the item type in a shop row and in event 5, between two wide peers */
+/* Event 7: the player (8), the two flags, then the team + 1. The narrow field has room for the teams of the original game only. */
+#define CONTENT_WIRE_PLAYER_BITS 16
+#define CONTENT_WIRE_WIDE_PLAYER_BITS 20
 
 /* The offer and the session. The offer is the text that the host sends to a client (docs/protocol.md). A file that
  * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the
@@ -97,7 +102,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * two wide peers. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
 #define CONTENT_OBJECT_TYPES 512
 #define CONTENT_OBJECT_TYPES_BASE 128
-/* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. */
+/* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. The types of the props come after them. */
 
 /* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
  * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
@@ -115,8 +120,11 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The models of the vehicle types that the mods add. Each type makes its mesh from its particles, so the models are not in the
  * registry: they have the last slots of the table. */
 #define CONTENT_NEW_VEHICLE_TYPES 64
+#define CONTENT_NEW_PROP_TYPES 128
+#define CONTENT_PROP_TYPES_BASE (CONTENT_OBJECT_TYPES_BASE + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_GAME_VEHICLES 11 /* the vehicles of the game that a patch can change: the object types 0 to 10 */
 #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+#define CONTENT_MODEL_PROP_FIRST (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
@@ -129,7 +137,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * There is a texture for each body, part and set. */
 #define CONTENT_SKIN_BODIES 8
 #define CONTENT_SKIN_SETS 8
-#define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
+#define CONTENT_MODEL_TABLE (CONTENT_MODEL_PROP_FIRST + CONTENT_NEW_PROP_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
  * (the head in first person, or the skin under cloth). See skin_body.c. */
@@ -141,14 +149,11 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS * CONTENT_SKIN_SETS)
 
 /* The chunks after the body of a map file (block_chunks.h, building_chunks.h, city_chunks.h). A city can give a role to each building that it can
- * hold. The bytes hold the full lists with their longest names, and leave room for the chunks of a later version. */
+ * hold. The bytes hold the full lists with their longest names and the text of the records, and leave room for the chunks of a later version. */
+#define CONTENT_MAP_TRAILER_BYTES (512 * 1024)
 #define CONTENT_CITY_BUILDINGS 1024
 #define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
-#define CONTENT_CITY_PLACES 1024
-#define CONTENT_CITY_SPAWNS 1024
-#define CONTENT_CITY_TRAILER_BYTES (512 * 1024)
 #define CONTENT_BLOCK_PARTS 64
-#define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
 #define CONTENT_MAP_ANCHORS 64
 #define CONTENT_MAP_META 32
 
@@ -168,7 +173,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * in a burst, so the scene packets have a burst of 256. The rate is one packet for each frame at 60 frames a second (owner, 2026-12-19: raise the
  * limits, so a game can change many things). A client holds this many states that the host sends again until the ack. */
 #define CONTENT_SCENE_BURST 256
-#define CONTENT_STATES_PER_CLIENT 256
+#define CONTENT_STATES_PER_CLIENT 512
 /* Tags have a budget of their own (a server can label many entities), and so do the text messages. */
 #define CONTENT_TAGS_PER_SECOND 240
 #define CONTENT_TEXT_PER_SECOND 20

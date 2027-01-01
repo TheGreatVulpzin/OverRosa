@@ -76,7 +76,7 @@ static void test_bad_types(void)
               strstr(issues[0].text, "missing") != NULL);
     check("a type that is not known is an issue",
           read_type(&mod_type_item, item_records, unknown, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
-              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, body, bullet, effect or action") != NULL);
+              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, light, team, mission, sound, ui, combat, input or sky") != NULL);
     check("two type lines are an issue",
           read_type(&mod_type_item, item_records, twice, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
               strstr(issues[0].text, "duplicate") != NULL);
@@ -209,7 +209,7 @@ static void test_catalogs(void)
     check("a bad car has no place and an issue", vehicle_catalog_find(&cars, "b", "bad") == -1 && records_last->issues.count == 1);
     check("the find has no case", vehicle_catalog_find(&cars, "A", "RACER") == CONTENT_OBJECT_TYPES_BASE);
     build_cars(&client_cars, src, 3, 1);
-    check("a client gets no price", client_cars.entries[0].record.sale.price == MOD_PRICE_NOT_SET &&
+    check("a client gets the price", client_cars.entries[0].record.sale.price == cars.entries[0].record.sale.price &&
                                         cars.entries[0].record.sale.price == 30000 &&
                                         client_cars.entries[0].record.mass == cars.entries[0].record.mass);
     check("the item catalog takes the items of all the files",
@@ -279,20 +279,20 @@ static void test_texts(void)
     static const struct {
         const char *file, *text;
     } cases[] = {
-        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, body, bullet, effect or action"},
+        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, light, team, mission, sound, ui, combat, input or sky"},
         {"[a]\nsound=x\n", ":1: [a] missing key \"type\""},
         {"[a]\ntype=item\ntype=item\n", ":3: [a] duplicate key \"type\""},
         {"[a]\ntype=effect\nsound=x\nsound_volum=2\n", ":4: [a] unknown key \"sound_volum\", did you mean \"sound_volume\"?"},
         {"[a]\ntype=effect\nsound=x\nzebra=2\n", ":4: [a] unknown key \"zebra\""},
-        {"[a]\ntype=effect\nsound=x\nsound_volume=9\n", ":4: [a] sound_volume: invalid value \"9\", expected a number from 0 to 4"},
-        {"[a]\ntype=effect\nsound=x\ncount=1.5\n", ":4: [a] count: invalid value \"1.5\", expected a whole number from 1 to 32"},
-        {"[a]\ntype=effect\ntexture=x\nglow=1\n", ":4: [a] glow: invalid value \"1\", expected yes or no"},
-        {"[a]\ntype=effect\ntexture=x\ncolor=1, 2, 3\n", ":4: [a] color: invalid value \"1, 2, 3\", expected three numbers x, y, z from 0 to 1"},
-        {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a file name with no space, folder or extension"},
+        {"[a]\ntype=effect\nsound=x\nsound_volume=9\n", ":4: [a] sound_volume: invalid value \"9\", expected a number from 0 to 4, or low..high"},
+        {"[a]\ntype=effect\nsound=x\ncount=1.5\n", ":4: [a] count: invalid value \"1.5\", expected a whole number from 0 to 64"},
+        {"[a]\ntype=effect\ntexture=x\nglow=1\n", ":4: [a] glow: invalid value \"1\", expected true or false"},
+        {"[a]\ntype=effect\ntexture=x\ncolor=1, 2, 3\n", ":4: [a] color: invalid value \"1, 2, 3\", expected a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them"},
+        {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a sound name or a file name with no space, folder or extension"},
         {"[a]\ntype=effect\nsound=x\nend_effect=a b\n",
-         ":4: [a] end_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
-        {"[a]\ntype=effect\nmodel=cap\nsize=1\n", ":1: [a] size: cannot be used with model"},
-        {"[a]\ntype=effect\nsound=x\nland_effect=b\n", ":1: [a] land_effect: requires model"},
+         ":4: [a] end_effect: invalid value \"a b\", expected effect or sound name, mod:name, overrosa:name or none"},
+        {"[a]\ntype=effect\nmodel=cap\nframes=2, 2\n", ":1: [a] frames: requires texture"},
+        {"[a]\ntype=effect\nsound=x\nland_effect=b\n", ":1: [a] land_effect: requires model or collision"},
         {"[a]\ntype=effect\nsound\n", ":3: [a] invalid line \"sound\", expected key=value"},
         {"[a]\ntype=effect\nsound=x\n[b/c]\ntype=effect\nsound=x\n", ":4: invalid section name \"b/c\", expected letters, digits, _, - and ."},
         {"[a]\ntype=item\nmass=1\n", ":1: [a] missing key \"size\""},
@@ -300,7 +300,7 @@ static void test_texts(void)
         {"[a]\ntype=item\nsize=1,2\n", ":3: [a] size: invalid value \"1,2\", expected three numbers x, y, z from 0.001m to 32m"},
         {"[a]\ntype=item\nmas=1\n", ":3: [a] unknown key \"mas\", did you mean \"mass\"?"},
         {"[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.fire_delay=1\n", ":1: [a] gun.fire_delay: requires gun.bullet"},
-        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
+        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect or sound name, mod:name, overrosa:name or none"},
         {"[a]\ntype=item\nfire_effect=x\nfire_effect=y\n", ":4: [a] duplicate key \"fire_effect\""},
         {"[a]\ntype=item\npoint.grip=1, 2\n", ":3: [a] point.grip: invalid value \"1, 2\", expected three numbers x, y, z from -32m to 32m"},
         {"[a]\ntype=item\npoint.a-b=1, 2, 3\n", ":3: [a] invalid key \"point.a-b\", expected point.<name> with letters, digits and _ (max 23)"},
@@ -375,8 +375,25 @@ static void test_match(void)
     check("a name past the room has no match", match.best[0] == 0);
 }
 
+/* The steps of a light that blinks. */
+static void test_light_pattern(void)
+{
+    ModLight light = {.pattern_step = 6};
+
+    check("no pattern is always on", mod_light_pattern(&light, 12.3) == 1.0f && mod_light_flashes(&light) == 0.0f);
+    light.pattern_count = 4;
+    light.pattern[0] = 1.0f;
+    light.pattern[2] = 0.5f;
+    check("each step has its time", mod_light_pattern(&light, 0.05) == 1.0f && mod_light_pattern(&light, 0.15) == 0.0f && mod_light_pattern(&light, 0.25) == 0.5f);
+    check("and then it starts again", mod_light_pattern(&light, 0.45) == 1.0f);
+    check("two flashes in 0.4 seconds are 5 in a second", mod_light_flashes(&light) == 5.0f);
+    light.pattern[1] = light.pattern[2] = light.pattern[3] = 0.95f;
+    check("a small change is no flash", mod_light_flashes(&light) == 0.0f);
+}
+
 int main(void)
 {
+    test_light_pattern();
     test_types();
     test_bad_types();
     test_check();
